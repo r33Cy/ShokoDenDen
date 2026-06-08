@@ -1,0 +1,3 @@
+[submodule "external/ShokoServer"]
+	path = external/ShokoServer
+	url = https://github.com/ShokoAnime/ShokoServer.git
