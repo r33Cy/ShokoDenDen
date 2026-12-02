@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\..\assets\logo.png" LogicalName="ShokoDenDen.assets.logo.png" />
+    <EmbeddedResource Include="Web\settings.html" LogicalName="ShokoDenDen.Web.settings.html" />
   </ItemGroup>
 
   <ItemGroup>

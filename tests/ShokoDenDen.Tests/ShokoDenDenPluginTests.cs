@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Plugin;
+using Shoko.Abstractions.Plugin.Enums;
 using Shoko.Abstractions.Web.Services;
 using ShokoDenDen.Configuration;
 using ShokoDenDen.Discord;
@@ -28,6 +29,26 @@ public class ShokoDenDenPluginTests
     public void Plugin_ImplementsServiceRegistration()
     {
         Assert.True(typeof(IPluginServiceRegistration).IsAssignableFrom(typeof(ShokoDenDenPlugin)));
+    }
+
+    [Fact]
+    public void Plugin_ImplementsApplicationRegistration()
+    {
+        Assert.True(typeof(IPluginApplicationRegistration).IsAssignableFrom(typeof(ShokoDenDenPlugin)));
+    }
+
+    [Fact]
+    public void GetPages_ReturnsEmbeddableAdminSettingsPage()
+    {
+        IPlugin plugin = new ShokoDenDenPlugin();
+
+        var pages = plugin.GetPages();
+
+        var page = Assert.Single(pages);
+        Assert.Equal("Settings", page.Name);
+        Assert.Equal("/api/v3/Plugin/ShokoDenDen/Settings", page.Url);
+        Assert.True(page.CanEmbed);
+        Assert.Equal(PluginPageVisibility.Admin, page.Visibility);
     }
 
     [Fact]

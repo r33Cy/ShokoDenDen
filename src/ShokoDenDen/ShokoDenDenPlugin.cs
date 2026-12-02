@@ -1,16 +1,20 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Shoko.Abstractions.Plugin;
+using Shoko.Abstractions.Plugin.Enums;
+using Shoko.Abstractions.Plugin.Models;
 using ShokoDenDen.Configuration;
 using ShokoDenDen.Discord;
 using ShokoDenDen.Services;
 using ShokoDenDen.Templates;
+using ShokoDenDen.Web;
 
 namespace ShokoDenDen;
 
 /// <summary>
 /// Entry point and v6 service registration for the ShokoDenDen notification plugin.
 /// </summary>
-public class ShokoDenDenPlugin : IPlugin<ShokoDenDenConfiguration>, IPluginServiceRegistration
+public class ShokoDenDenPlugin : IPlugin<ShokoDenDenConfiguration>, IPluginServiceRegistration, IPluginApplicationRegistration
 {
     /// <summary>
     /// Stable plugin identifier used for Shoko configuration and template storage paths.
@@ -31,6 +35,22 @@ public class ShokoDenDenPlugin : IPlugin<ShokoDenDenConfiguration>, IPluginServi
 
     /// <inheritdoc />
     public string? EmbeddedIconResourceName => "ShokoDenDen.assets.logo.png";
+
+    /// <inheritdoc />
+    public IReadOnlyList<PluginPage> GetPages() =>
+    [
+        new PluginPage
+        {
+            Name = "Settings",
+            Url = SettingsPageEndpoints.SettingsRoute,
+            CanEmbed = true,
+            Visibility = PluginPageVisibility.Admin,
+        },
+    ];
+
+    /// <inheritdoc />
+    public static void RegisterServices(IApplicationBuilder application, IApplicationPaths applicationPaths) =>
+        SettingsPageEndpoints.Map(application);
 
     /// <inheritdoc />
     public static void RegisterServices(IServiceCollection serviceCollection, IApplicationPaths applicationPaths)
