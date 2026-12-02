@@ -9,9 +9,9 @@ public class ShokoDenDenPluginTests
     {
         var instance = Activator.CreateInstance(typeof(ShokoDenDenPlugin));
 
-        var plugin = Assert.IsAssignableFrom<IPlugin>(instance);
+        var plugin = Assert.IsAssignableFrom<IPlugin<ShokoDenDenConfiguration>>(instance);
         Assert.Equal(new Guid("7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74"), plugin.ID);
-        Assert.Equal("Shoko Den Den", plugin.Name);
+        Assert.Equal("ShokoDenDen", plugin.Name);
         Assert.False(string.IsNullOrWhiteSpace(plugin.Description));
     }
 
