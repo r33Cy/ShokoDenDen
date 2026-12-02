@@ -1,0 +1,98 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Derive version from tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag '${TAG}' does not follow vX.Y.Z or vX.Y.Z-prerelease semver." >&2
+            exit 1
+          fi
+          PRERELEASE="false"
+          if [[ "${VERSION}" == *-* ]]; then
+            PRERELEASE="true"
+          fi
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "prerelease=${PRERELEASE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Build plugin
+        shell: bash
+        run: dotnet build src/ShokoDenDen/ShokoDenDen.csproj -c Release -p:Version="${{ steps.version.outputs.version }}"
+
+      - name: Verify plugin output
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT_DIR="src/ShokoDenDen/bin/Release/net10.0"
+          if [[ ! -f "${OUT_DIR}/ShokoDenDen.dll" ]]; then
+            echo "Expected '${OUT_DIR}/ShokoDenDen.dll' was not built." >&2
+            exit 1
+          fi
+          if [[ -f "${OUT_DIR}/Shoko.Abstractions.dll" ]]; then
+            echo "Unexpected 'Shoko.Abstractions.dll' found in '${OUT_DIR}'." >&2
+            exit 1
+          fi
+
+      - name: Run .NET tests
+        shell: bash
+        run: dotnet test tests/ShokoDenDen.Tests/ShokoDenDen.Tests.csproj -c Release
+
+      - name: Run settings UI JavaScript tests
+        shell: bash
+        run: node --test tests/ShokoDenDen.Tests/Web/settings.test.mjs
+
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp src/ShokoDenDen/bin/Release/net10.0/ShokoDenDen.dll release/ShokoDenDen.dll
+          (cd release && sha256sum ShokoDenDen.dll > ShokoDenDen.dll.sha256)
+
+      - name: Create Draft GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          IS_PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release/ShokoDenDen.dll release/ShokoDenDen.dll.sha256 --clobber
+          else
+            ARGS=(release create "${TAG}" release/ShokoDenDen.dll release/ShokoDenDen.dll.sha256 --draft --title "ShokoDenDen ${TAG}" --notes "")
+            if [[ "${IS_PRERELEASE}" == "true" ]]; then
+              ARGS+=(--prerelease)
+            fi
+            gh "${ARGS[@]}"
+          fi
