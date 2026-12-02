@@ -8,8 +8,13 @@ namespace ShokoDenDen;
 /// </summary>
 public class ShokoDenDenPlugin : IPlugin<ShokoDenDenConfiguration>, IPluginServiceRegistration
 {
+    /// <summary>
+    /// Stable plugin identifier used for Shoko configuration and template storage paths.
+    /// </summary>
+    public static readonly Guid PluginId = new("7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74");
+
     /// <inheritdoc />
-    public Guid ID { get; } = new("7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74");
+    public Guid ID => PluginId;
 
     /// <inheritdoc />
     public string Name => "ShokoDenDen";

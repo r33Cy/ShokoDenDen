@@ -1,0 +1,268 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Shoko.Abstractions.Plugin;
+
+namespace ShokoDenDen.Tests;
+
+public class NotificationTemplateProviderTests
+{
+    [Fact]
+    public void GetTemplates_WhenMissing_AutoSeedsDefaultsAtPluginConfigurationPath()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var paths = new StubApplicationPaths(tempDir.FullName);
+            var logger = new CapturingLogger<NotificationTemplateProvider>();
+            var provider = new NotificationTemplateProvider(paths, logger);
+
+            var expectedPath = Path.Combine(
+                tempDir.FullName,
+                ShokoDenDenPlugin.PluginId.ToString(),
+                "templates.json");
+            Assert.Equal(expectedPath, provider.TemplatesFilePath);
+            Assert.False(File.Exists(expectedPath));
+
+            var templates = provider.GetTemplates();
+
+            Assert.True(File.Exists(expectedPath));
+            Assert.Equal("{embed.title}", templates.EpisodeMatched.Title);
+            Assert.Equal("#57F287", templates.EpisodeMatched.Color);
+            Assert.Equal("#57F287", templates.MovieMatched.Color);
+            Assert.Equal("#57F287", templates.SeriesAdded.Color);
+            Assert.Equal("#E67E22", templates.ManualInteractionNeeded.Color);
+            Assert.False(templates.ManualInteractionNeeded.ShowPoster);
+            Assert.False(templates.ManualInteractionNeeded.ShowBackdrop);
+
+            var seededJson = File.ReadAllText(expectedPath);
+            var parsed = JsonSerializer.Deserialize<NotificationTemplateSet>(seededJson);
+            Assert.NotNull(parsed);
+            Assert.NotEmpty(parsed.EpisodeMatched.Fields);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GetTemplates_CachesByLastWriteTimeUtcAndLiveReloadsWithFileShareReadWrite()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            var logger = new CapturingLogger<NotificationTemplateProvider>();
+            var provider = new NotificationTemplateProvider(filePath, logger);
+
+            var first = provider.GetTemplates();
+            var second = provider.GetTemplates();
+            Assert.Same(first, second);
+
+            var previousUtc = File.GetLastWriteTimeUtc(filePath);
+            var updatedJson = """
+                {
+                  "EpisodeMatched": {
+                    "Title": "Custom Episode: {series.title}",
+                    "Color": "#112233",
+                    "ShowPoster": false,
+                    "ShowBackdrop": true,
+                    "Fields": []
+                  }
+                }
+                """;
+            File.WriteAllText(filePath, updatedJson);
+            File.SetLastWriteTimeUtc(filePath, previousUtc.AddSeconds(2));
+
+            // Hold file open with ReadWrite sharing to confirm FileShare.ReadWrite opening works.
+            using var editorLock = new FileStream(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            var reloaded = provider.GetTemplates();
+
+            Assert.NotSame(first, reloaded);
+            Assert.Equal("Custom Episode: {series.title}", reloaded.EpisodeMatched.Title);
+            Assert.Equal("#112233", reloaded.EpisodeMatched.Color);
+            Assert.False(reloaded.EpisodeMatched.ShowPoster);
+            Assert.Equal("{embed.title}", reloaded.MovieMatched.Title);
+            Assert.NotEmpty(reloaded.MovieMatched.Fields);
+            Assert.Equal("#E67E22", reloaded.ManualInteractionNeeded.Color);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GetTemplates_PartialJsonWithNumericColorAndNullKeys_FillsMissingKeysFromDefaults()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            File.WriteAllText(filePath, """
+                {
+                  // JSON comments and trailing commas supported
+                  "EpisodeMatched": {
+                    "Title": "Numeric Color Card",
+                    "Color": 5763719,
+                    "Fields": null,
+                  },
+                  "MovieMatched": null
+                }
+                """);
+
+            var provider = new NotificationTemplateProvider(filePath, new CapturingLogger<NotificationTemplateProvider>());
+            var loaded = provider.GetTemplates();
+
+            Assert.Equal("Numeric Color Card", loaded.EpisodeMatched.Title);
+            Assert.Equal("5763719", loaded.EpisodeMatched.Color);
+            Assert.NotNull(loaded.EpisodeMatched.Fields);
+            Assert.Equal("#57F287", loaded.MovieMatched.Color);
+            Assert.NotEmpty(loaded.MovieMatched.Fields);
+            Assert.Equal("#57F287", loaded.SeriesAdded.Color);
+            Assert.Equal("#E67E22", loaded.ManualInteractionNeeded.Color);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GetTemplates_MalformedJsonWithNoPriorCache_LogsWarningAndReturnsDefaults()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            File.WriteAllText(filePath, "{ invalid json");
+            var logger = new CapturingLogger<NotificationTemplateProvider>();
+            var provider = new NotificationTemplateProvider(filePath, logger);
+
+            var templates = provider.GetTemplates();
+
+            Assert.Equal("{embed.title}", templates.EpisodeMatched.Title);
+            Assert.Equal("#57F287", templates.EpisodeMatched.Color);
+            Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GetTemplates_MalformedJsonOrLockedFileAfterValidLoad_RetainsLastValidCacheAndRecoversWhenFixed()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            File.WriteAllText(filePath, """{ "EpisodeMatched": { "Title": "Valid Custom" } }""");
+            var logger = new CapturingLogger<NotificationTemplateProvider>();
+            var provider = new NotificationTemplateProvider(filePath, logger);
+
+            var valid = provider.GetTemplates();
+            Assert.Equal("Valid Custom", valid.EpisodeMatched.Title);
+
+            var validUtc = File.GetLastWriteTimeUtc(filePath);
+            File.WriteAllText(filePath, "{ broken");
+            File.SetLastWriteTimeUtc(filePath, validUtc.AddSeconds(2));
+
+            var duringMalformed = provider.GetTemplates();
+            Assert.Same(valid, duringMalformed);
+            Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning);
+
+            // Simulate transient exclusive lock during editing with a newer timestamp
+            File.SetLastWriteTimeUtc(filePath, validUtc.AddSeconds(4));
+            using (new FileStream(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var duringLock = provider.GetTemplates();
+                Assert.Same(valid, duringLock);
+            }
+
+            // Now fix the file keeping a new timestamp -> should recover without advancing cache past broken state
+            File.WriteAllText(filePath, """{ "EpisodeMatched": { "Title": "Recovered Custom" } }""");
+            File.SetLastWriteTimeUtc(filePath, validUtc.AddSeconds(6));
+
+            var recovered = provider.GetTemplates();
+            Assert.Equal("Recovered Custom", recovered.EpisodeMatched.Title);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ResetToDefaults_OverwritesCustomFileAndRefreshesCache()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            File.WriteAllText(filePath, """{ "EpisodeMatched": { "Title": "Overridden", "Color": "#000000" } }""");
+            var provider = new NotificationTemplateProvider(filePath, new CapturingLogger<NotificationTemplateProvider>());
+
+            var custom = provider.GetTemplates();
+            Assert.Equal("Overridden", custom.EpisodeMatched.Title);
+
+            var reset = provider.ResetToDefaults();
+
+            Assert.Equal("{embed.title}", reset.EpisodeMatched.Title);
+            Assert.Equal("#57F287", reset.EpisodeMatched.Color);
+            Assert.Same(reset, provider.GetTemplates());
+
+            var diskSet = JsonSerializer.Deserialize<NotificationTemplateSet>(File.ReadAllText(filePath));
+            Assert.NotNull(diskSet);
+            Assert.Equal("{embed.title}", diskSet.EpisodeMatched.Title);
+            Assert.Equal("#E67E22", diskSet.ManualInteractionNeeded.Color);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    private sealed class StubApplicationPaths(string configurationsPath) : IApplicationPaths
+    {
+        public string ApplicationPath => configurationsPath;
+        public string DataPath => configurationsPath;
+        public string ImagesPath => configurationsPath;
+        public string PluginsPath => configurationsPath;
+        public string DatabasePath => configurationsPath;
+        public string CachePath => configurationsPath;
+        public string StreamCachePath => configurationsPath;
+        public string ThemesPath => configurationsPath;
+        public string ConfigurationsPath => configurationsPath;
+        public string LogsPath => configurationsPath;
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public ConcurrentQueue<LogEntry> Entries { get; } = new();
+
+        public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Entries.Enqueue(new LogEntry(logLevel, formatter(state, exception), exception));
+        }
+
+        public sealed record LogEntry(LogLevel Level, string Message, Exception? Exception);
+
+        private sealed class NullScope : IDisposable
+        {
+            public static readonly NullScope Instance = new();
+            public void Dispose() { }
+        }
+    }
+}
