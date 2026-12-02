@@ -6,12 +6,13 @@ This document provides a starting point for navigating the ShokoDenDen plugin co
 The project is organized to separate the C# plugin code from external dependencies and planning artifacts.
 
 - `src/ShokoDenDen/`: Contains the C# class library source code, organised into 1:1 folder-to-namespace feature areas:
-  - `ShokoDenDenPlugin.cs`: The core entry point (`ShokoDenDen`) implementing `IPlugin<ShokoDenDenConfiguration>` and `IPluginServiceRegistration`.
+  - `ShokoDenDenPlugin.cs`: The core entry point (`ShokoDenDenPlugin`) implementing `IPlugin<ShokoDenDenConfiguration>`, `IPluginServiceRegistration`, and `IPluginApplicationRegistration`.
   - `Configuration/`: Plugin settings and UI actions (`ShokoDenDen.Configuration`).
   - `Discord/`: Webhook client, payload/envelope models, and embed formatter (`ShokoDenDen.Discord`).
   - `Templates/`: Declarative notification templates, renderer, and `templates.json` provider (`ShokoDenDen.Templates`).
   - `Services/`: Background hosted services such as `EventSubscriberService` (`ShokoDenDen.Services`).
-- `tests/ShokoDenDen.Tests/`: xUnit unit test project mirroring `src/ShokoDenDen/` (`Configuration/`, `Discord/`, `Templates/`, `Services/`).
+  - `Web/`: Embedded settings HTML page and endpoint mapping (`ShokoDenDen.Web`).
+- `tests/ShokoDenDen.Tests/`: xUnit unit test project mirroring `src/ShokoDenDen/` (`Configuration/`, `Discord/`, `Templates/`, `Services/`, `Web/`).
 - `scripts/`: Reusable local build and helper scripts (`build.ps1`).
 - `external/ShokoServer/`: A Git submodule pointing to the Shoko Server source (`v6.0.0`). We reference `Shoko.Abstractions` from here.
 - `external/Shoko-WebUI/`: A Git submodule pointing to the Shoko Web UI source (`v2.6.0`) for inspecting Settings/Plugin UI behaviour.

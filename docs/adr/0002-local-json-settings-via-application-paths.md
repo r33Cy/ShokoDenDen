@@ -1,6 +1,6 @@
 # ADR-0002: Native Code-First Configuration via `IPluginConfiguration`
 
-- **Status**: Accepted (supersedes custom `SettingsProvider` + embedded Web UI from v5 design)
+- **Status**: Accepted (supersedes custom `SettingsProvider` + embedded Web UI from v5 design; amended by [ADR-0004](0004-embedded-plugin-configuration-view.md) for Shoko Web UI v2.6.0 Settings visibility)
 - **Date**: 2026-12-02
 
 ## Context
@@ -15,7 +15,7 @@ Shoko Server v6 (`Shoko.Abstractions.Config` and `Shoko.Abstractions.UI`) introd
 2. Inject `ConfigurationProvider<ShokoDenDenConfiguration>` into plugin services and call `Load()` at the point of use (never caching configuration in constructors).
 3. Do **not** place `[Required]` on user-supplied properties such as `DiscordWebhookUrl` (which would cause `Load()` to throw `ConfigurationValidationException` before initial setup); validate presence at point of use instead.
 4. Use `[DataType(DataType.Password)]` on `DiscordWebhookUrl` so Shoko masks it over the wire, and expose a `[CustomAction]` method (`TestWebhook`) for testing delivery directly from the native Settings UI.
-5. Omit custom `SettingsProvider`, `IPluginApplicationRegistration`, and embedded HTML/JS pages for the MVP.
+5. Omit custom `SettingsProvider`, `IPluginApplicationRegistration`, and embedded HTML/JS pages for the MVP. *(Amendment: because Shoko Web UI v2.6.0 only renders `PluginPage` entries in the Settings sidebar, [ADR-0004](0004-embedded-plugin-configuration-view.md) adds a lightweight `IPluginApplicationRegistration` + `PluginPage` HTML shell that talks directly to `/api/v3/Configuration` without duplicating settings storage or custom API endpoints.)*
 
 ## Consequences
 
