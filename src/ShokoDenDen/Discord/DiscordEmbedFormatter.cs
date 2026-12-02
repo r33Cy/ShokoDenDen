@@ -1,4 +1,3 @@
-using System.Globalization;
 using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Events;
@@ -97,7 +96,7 @@ public static class DiscordEmbedFormatter
         ArgumentNullException.ThrowIfNull(e);
 
         var fields = new List<DiscordEmbedField>();
-        var fileName = FirstNonEmpty(Path.GetFileName(e.RelativePath), e.RelativePath);
+        var fileName = TokenMapBuilder.FirstNonEmpty(Path.GetFileName(e.RelativePath), e.RelativePath);
         AddFieldIfNotEmpty(fields, "File", fileName);
         AddFieldIfNotEmpty(fields, "Path", e.RelativePath);
         AddFieldIfNotEmpty(fields, "Folder", e.ManagedFolder?.Name, inline: true);
@@ -120,7 +119,7 @@ public static class DiscordEmbedFormatter
 
         var size = e.File?.Size > 0 ? e.File.Size : e.Video?.Size ?? 0;
         if (size > 0)
-            AddFieldIfNotEmpty(fields, "Size", FormatFileSize(size), inline: true);
+            AddFieldIfNotEmpty(fields, "Size", TokenMapBuilder.FormatFileSize(size), inline: true);
 
         AddFieldIfNotEmpty(fields, "ED2K", e.Video?.ED2K, inline: true);
 
@@ -294,7 +293,6 @@ public static class DiscordEmbedFormatter
         string title,
         int color,
         string? instanceName = null,
-        string? description = null,
         IReadOnlyList<DiscordEmbedField>? fields = null)
     {
         var payload = new DiscordWebhookPayload
@@ -304,7 +302,6 @@ public static class DiscordEmbedFormatter
                 new DiscordEmbed
                 {
                     Title = title,
-                    Description = description,
                     Color = color,
                     Author = new DiscordEmbedAuthor { Name = ResolveAuthorName(instanceName) },
                     Fields = fields is { Count: > 0 } ? fields : null,
@@ -339,37 +336,9 @@ public static class DiscordEmbedFormatter
     }
 
     private static string? ResolveFileName(IVideoFile? file, IVideo? video, string? relativePath = null) =>
-        FirstNonEmpty(
+        TokenMapBuilder.FirstNonEmpty(
             file?.FileName,
             video?.Files?.FirstOrDefault()?.FileName,
             video?.EarliestKnownName,
             string.IsNullOrWhiteSpace(relativePath) ? null : Path.GetFileName(relativePath));
-
-    private static string? FirstNonEmpty(params string?[] candidates)
-    {
-        foreach (var candidate in candidates)
-        {
-            if (!string.IsNullOrWhiteSpace(candidate))
-                return candidate;
-        }
-
-        return null;
-    }
-
-    private static string FormatFileSize(long bytes)
-    {
-        string[] units = ["B", "KB", "MB", "GB", "TB"];
-        double value = bytes;
-        var unitIndex = 0;
-
-        while (value >= 1024 && unitIndex < units.Length - 1)
-        {
-            value /= 1024;
-            unitIndex++;
-        }
-
-        return unitIndex == 0
-            ? $"{bytes} B"
-            : string.Create(CultureInfo.InvariantCulture, $"{value:0.##} {units[unitIndex]}");
-    }
 }

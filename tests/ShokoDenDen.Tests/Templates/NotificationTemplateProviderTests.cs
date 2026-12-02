@@ -117,7 +117,7 @@ public class NotificationTemplateProviderTests
             var loaded = provider.GetTemplates();
 
             Assert.Equal("Numeric Color Card", loaded.EpisodeMatched.Title);
-            Assert.Equal("5763719", loaded.EpisodeMatched.Color);
+            Assert.Equal("#57F287", loaded.EpisodeMatched.Color);
             Assert.NotNull(loaded.EpisodeMatched.Fields);
             Assert.Equal("#57F287", loaded.MovieMatched.Color);
             Assert.NotEmpty(loaded.MovieMatched.Fields);
@@ -209,7 +209,7 @@ public class NotificationTemplateProviderTests
             var custom = provider.GetTemplates();
             Assert.Equal("Overridden", custom.EpisodeMatched.Title);
 
-            var reset = provider.ResetToDefaults();
+            Assert.True(provider.TryResetToDefaults(out var reset));
 
             Assert.Equal("{embed.title}", reset.EpisodeMatched.Title);
             Assert.Equal("#57F287", reset.EpisodeMatched.Color);

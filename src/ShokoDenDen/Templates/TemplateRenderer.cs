@@ -136,18 +136,29 @@ public static partial class TemplateRenderer
         if (trimmed.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             return ParseHexRgb(trimmed[2..]);
 
+        if (trimmed.Length == 6 && ParseHexRgb(trimmed) is { } hexColor)
+            return hexColor;
+
         if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numeric)
             && numeric is >= 0 and <= 0xFFFFFF)
             return numeric;
 
-        return ParseHexRgb(trimmed);
+        return null;
     }
 
-    private static int? ParseHexRgb(string hex) =>
-        int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value)
-        && value is >= 0 and <= 0xFFFFFF
-            ? value
-            : null;
+    private static int? ParseHexRgb(string hex)
+    {
+        if (hex.Length == 3)
+            hex = string.Concat([hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]]);
+
+        if (hex.Length != 6)
+            return null;
+
+        return int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value)
+            && value is >= 0 and <= 0xFFFFFF
+                ? value
+                : null;
+    }
 
     private static string? ReplaceTokens(string? input, IReadOnlyDictionary<string, string?> tokens) =>
         ReplaceTokens(input, tokens, out _, out _);

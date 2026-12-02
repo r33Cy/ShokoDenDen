@@ -58,6 +58,11 @@ public class TemplateRendererTests
     [InlineData("e67e22", 0xE67E22)]
     [InlineData("0xE67E22", 0xE67E22)]
     [InlineData("15105570", 15105570)]
+    [InlineData("#FFF", 0xFFFFFF)]
+    [InlineData("#F00", 0xFF0000)]
+    [InlineData("009900", 0x009900)]
+    [InlineData("336699", 0x336699)]
+    [InlineData("#1234", 0x5865F2)]
     [InlineData("not-a-color", 0x5865F2)]
     [InlineData(null, 0x5865F2)]
     public void Render_ColorFormatsAndInvalidFallback_ParsesExpectedIntColor(string? colorInput, int expected)

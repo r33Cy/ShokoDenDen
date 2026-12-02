@@ -117,7 +117,8 @@ public sealed partial class TokenMapBuilder
                 (series is not null &&
                  (series.EpisodeCounts?.Episodes > 1 ||
                   series.Episodes?.Count(e => e?.Type == EpisodeType.Episode) > 1));
-            tokens["embed.title"] = isMultiPartMovie && movieHeading is not null && episodeCode is not null
+            var appendEpisodeCode = isMultiPartMovie || singleEpisode?.Type is not null and not EpisodeType.Episode;
+            tokens["embed.title"] = appendEpisodeCode && movieHeading is not null && episodeCode is not null
                 ? $"{movieHeading} - {episodeCode}"
                 : movieHeading ?? fileName ?? "Unknown";
             tokens["embed.status"] = "Movie Matched";
@@ -910,7 +911,7 @@ public sealed partial class TokenMapBuilder
     private static string? NonEmptyOrNull(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static string? FirstNonEmpty(params string?[] candidates)
+    internal static string? FirstNonEmpty(params string?[] candidates)
     {
         foreach (var candidate in candidates)
         {
@@ -921,7 +922,7 @@ public sealed partial class TokenMapBuilder
         return null;
     }
 
-    private static string FormatFileSize(long bytes)
+    internal static string FormatFileSize(long bytes)
     {
         string[] units = ["B", "KB", "MB", "GB", "TB"];
         double value = bytes;

@@ -84,34 +84,6 @@ public sealed class DiscordWebhookClient
     }
 
     /// <summary>
-    /// Sends <paramref name="payload"/> to the webhook URL configured in <see cref="ShokoDenDenConfiguration"/>.
-    /// </summary>
-    /// <param name="payload">Discord webhook payload to send.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns><c>true</c> if Discord accepted the payload; otherwise <c>false</c>.</returns>
-    public Task<bool> SendPayloadAsync(DiscordWebhookPayload payload, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(payload);
-        return SendNotificationAsync(new NotificationEnvelope(payload), cancellationToken);
-    }
-
-    /// <summary>
-    /// Sends <paramref name="payload"/> to an explicit <paramref name="webhookUrl"/>.
-    /// </summary>
-    /// <param name="webhookUrl">Target Discord webhook URL.</param>
-    /// <param name="payload">Discord webhook payload to send.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns><c>true</c> if Discord accepted the payload; otherwise <c>false</c>.</returns>
-    public Task<bool> SendPayloadAsync(
-        string? webhookUrl,
-        DiscordWebhookPayload payload,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(payload);
-        return SendNotificationAsync(webhookUrl, new NotificationEnvelope(payload), cancellationToken);
-    }
-
-    /// <summary>
     /// Sends <paramref name="envelope"/> (including any local artwork attachments) to the webhook URL
     /// configured in <see cref="ShokoDenDenConfiguration"/>.
     /// </summary>
@@ -183,7 +155,11 @@ public sealed class DiscordWebhookClient
                         return true;
                 }
 
-                if (loadedAttachments.Count > 0 && response.StatusCode != HttpStatusCode.TooManyRequests)
+                if (loadedAttachments.Count > 0
+                    && response.StatusCode is not (HttpStatusCode.TooManyRequests
+                        or HttpStatusCode.Unauthorized
+                        or HttpStatusCode.Forbidden
+                        or HttpStatusCode.NotFound))
                 {
                     _logger.LogWarning(
                         "Discord multipart webhook delivery failed with HTTP status {StatusCode}; falling back to plain JSON without attachments.",

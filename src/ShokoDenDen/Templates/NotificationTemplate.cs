@@ -159,7 +159,10 @@ internal sealed class FlexibleColorConverter : JsonConverter<string?>
         {
             JsonTokenType.Null => null,
             JsonTokenType.String => reader.GetString(),
-            JsonTokenType.Number when reader.TryGetInt32(out var numeric) => numeric.ToString(CultureInfo.InvariantCulture),
+            JsonTokenType.Number when reader.TryGetInt32(out var numeric) =>
+                numeric is >= 0 and <= 0xFFFFFF
+                    ? $"#{numeric:X6}"
+                    : numeric.ToString(CultureInfo.InvariantCulture),
             _ => throw new JsonException($"Unexpected token {reader.TokenType} for Color."),
         };
 

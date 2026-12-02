@@ -30,7 +30,12 @@ public class ShokoDenDenPlugin : IPlugin<ShokoDenDenConfiguration>, IPluginServi
     public static void RegisterServices(IServiceCollection serviceCollection, IApplicationPaths applicationPaths)
     {
         serviceCollection.AddHttpClient<DiscordWebhookClient>()
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            })
+            .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
         serviceCollection.AddSingleton<NotificationTemplateProvider>();
         serviceCollection.AddSingleton<TokenMapBuilder>();
         serviceCollection.AddHostedService<EventSubscriberService>();

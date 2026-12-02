@@ -97,15 +97,6 @@ public sealed class NotificationTemplateProvider
     }
 
     /// <summary>
-    /// Overwrites <c>templates.json</c> with the built-in default template set and refreshes the cache.
-    /// </summary>
-    public NotificationTemplateSet ResetToDefaults()
-    {
-        TryResetToDefaults(out var templates);
-        return templates;
-    }
-
-    /// <summary>
     /// Attempts to overwrite <c>templates.json</c> with the built-in default template set and refresh the cache.
     /// </summary>
     /// <param name="templates">Resulting active template set (defaults on success, or cached/default fallback on failure).</param>

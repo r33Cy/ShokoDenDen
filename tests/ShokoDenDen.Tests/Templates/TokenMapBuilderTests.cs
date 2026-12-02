@@ -256,6 +256,17 @@ public class TokenMapBuilderTests
         Assert.Equal("Movie Matched", singleTokens["embed.status"]);
         Assert.Equal("A girl enters a spirit world.", singleTokens["series.overview"]);
 
+        var trailerTokens = builder.BuildForReleaseSaved(new VideoReleaseSavedEventArgs
+        {
+            Video = Stub<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.Series)] = new[] { movieWithYear },
+                [nameof(IVideo.Episodes)] = new[] { trailerEp },
+            }),
+            ReleaseInfo = Stub<IReleaseInfo>(),
+        });
+        Assert.Equal("Spirited Away (2001) - Trailer 1", trailerTokens["embed.title"]);
+
         var part2Ep = Stub<IShokoEpisode>(new Dictionary<string, object?>
         {
             [nameof(IShokoEpisode.LocalID)] = 11,
