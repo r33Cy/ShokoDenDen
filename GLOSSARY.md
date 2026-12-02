@@ -1,6 +1,6 @@
 # Domain Glossary
 
-Canonical terms used across Shoko Den Den code, specifications, and issues (targeting Shoko Server v6).
+Canonical terms used across ShokoDenDen code, specifications, and issues (targeting Shoko Server v6).
 
 ## Shoko Server Integration
 
@@ -13,9 +13,9 @@ Canonical terms used across Shoko Den Den code, specifications, and issues (targ
 - **`IVideoReleaseService`**: Shoko core service (`Shoko.Abstractions.Video.Services`) emitting release matching events (`ReleaseSaved`, `ReleaseDeleted`, `SearchCompleted`).
 - **`IMetadataService`**: Shoko core service (`Shoko.Abstractions.Metadata.Services`) emitting metadata events (`SeriesAdded`, etc.).
 - **`ReleaseSaved`**: Event on `IVideoReleaseService` raised when a video file is matched to a release/episode (the primary "new episode recognised" trigger).
-- **`MappingFailed`**: Logical notification event triggered when `IVideoReleaseService.SearchCompleted` fires with `!IsSuccessful && !IsCancelled`.
+- **`MappingFailed`**: Logical notification event triggered when `IVideoReleaseService.SearchCompleted` fires with `!IsSuccessful && !IsCancelled`; surfaced in Discord as **"Manual Interaction Needed"** (amber indicator) for unrecognised files awaiting manual linking in Shoko, while preserving the `MappingFailed` configuration key.
 
-## Shoko Den Den Components
+## ShokoDenDen Components
 
 - **`ShokoDenDenPlugin`**: Main plugin class implementing `IPlugin<ShokoDenDenConfiguration>` and `IPluginServiceRegistration`.
 - **`ShokoDenDenConfiguration`**: Code-first configuration model implementing `IPluginConfiguration` and `IVisibleConfiguration`, holding `DiscordWebhookUrl`, `EnabledEvents`, and the `TestWebhook` custom action.
@@ -23,3 +23,6 @@ Canonical terms used across Shoko Den Den code, specifications, and issues (targ
 - **`DiscordEmbedFormatter`**: Pure static mapper converting Shoko event arguments into `DiscordWebhookPayload` objects.
 - **`DiscordWebhookClient`**: HTTP client wrapper responsible for validating Discord webhook URLs, serialising `DiscordWebhookPayload` objects, handling `429 Retry-After` backoff, and posting without propagating HTTP errors.
 - **`DiscordWebhookPayload`**: POCO hierarchy (`DiscordWebhookPayload`, `DiscordEmbed`, fields, footer) matching Discord's Webhook JSON schema.
+- **`NotificationTemplate`**: Declarative JSON layout definition for a primary notification card (`EpisodeMatched`, `MovieMatched`, `SeriesAdded`, `ManualInteractionNeeded`), specifying title, description, colour, artwork flags, and ordered `{token}` fields where empty-token fields are omitted automatically.
+- **`TokenMap`**: Resolved dictionary of pre-composed smart tokens and atomic metadata/media tokens derived from a Shoko event and evaluated against a `NotificationTemplate`.
+- **`EmbedAttachment`**: Locally cached Shoko artwork descriptor (`poster` thumbnail or `backdrop` image) resolved lazily at delivery time and uploaded to Discord via `multipart/form-data` (`attachment://`) with plain-JSON fallback.
