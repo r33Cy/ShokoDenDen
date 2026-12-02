@@ -101,22 +101,39 @@ public sealed class NotificationTemplateProvider
     /// </summary>
     public NotificationTemplateSet ResetToDefaults()
     {
+        TryResetToDefaults(out var templates);
+        return templates;
+    }
+
+    /// <summary>
+    /// Attempts to overwrite <c>templates.json</c> with the built-in default template set and refresh the cache.
+    /// </summary>
+    /// <param name="templates">Resulting active template set (defaults on success, or cached/default fallback on failure).</param>
+    /// <returns><c>true</c> if <c>templates.json</c> was written successfully; otherwise <c>false</c>.</returns>
+    public bool TryResetToDefaults(out NotificationTemplateSet templates)
+    {
         lock (_sync)
         {
-            return WriteDefaultsAndCache(preserveExistingCacheOnFailure: true);
+            templates = WriteDefaultsAndCache(preserveExistingCacheOnFailure: true, out var wrote);
+            return wrote;
         }
     }
 
-    private NotificationTemplateSet WriteDefaultsAndCache(bool preserveExistingCacheOnFailure)
+    private NotificationTemplateSet WriteDefaultsAndCache(bool preserveExistingCacheOnFailure) =>
+        WriteDefaultsAndCache(preserveExistingCacheOnFailure, out _);
+
+    private NotificationTemplateSet WriteDefaultsAndCache(bool preserveExistingCacheOnFailure, out bool wrote)
     {
         var defaults = NotificationTemplateSet.CreateDefaults();
         if (TryWriteTemplatesAtomically(defaults))
         {
             _cachedTemplates = defaults;
             _cachedLastWriteUtc = File.Exists(TemplatesFilePath) ? File.GetLastWriteTimeUtc(TemplatesFilePath) : null;
+            wrote = true;
             return defaults;
         }
 
+        wrote = false;
         return preserveExistingCacheOnFailure && _cachedTemplates is not null
             ? _cachedTemplates
             : defaults;

@@ -282,17 +282,6 @@ public static class DiscordEmbedFormatter
             ColorGreen);
     }
 
-    // shortcut: legacy MVP overload kept until Issue 05/06 migrates callers
-    /// <summary>
-    /// Creates a sample Discord webhook payload used to verify webhook delivery.
-    /// </summary>
-    /// <returns>Formatted test notification payload.</returns>
-    public static DiscordWebhookPayload TestNotification() =>
-        BuildPayload(
-            "ShokoDenDen Test Notification",
-            ColorBlue,
-            description: "Your Discord webhook is configured and working.");
-
     private static NotificationEnvelope RenderTemplatedEnvelope(
         NotificationTemplate template,
         IReadOnlyDictionary<string, string?> tokens,

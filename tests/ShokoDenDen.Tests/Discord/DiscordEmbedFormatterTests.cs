@@ -282,19 +282,6 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void TestNotification_ReturnsBlueTestEmbed()
-    {
-        var payload = DiscordEmbedFormatter.TestNotification();
-
-        var embed = Assert.Single(payload.Embeds!);
-        Assert.Equal("ShokoDenDen Test Notification", embed.Title);
-        Assert.Equal("Your Discord webhook is configured and working.", embed.Description);
-        Assert.Equal(0x5865F2, embed.Color);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
-        Assert.NotNull(embed.Timestamp);
-    }
-
-    [Fact]
     public void FormatReleaseSaved_TemplatedSeries_UsesEpisodeMatchedAndAttachesPosterAndEpisodeBackdrop()
     {
         var seriesPoster = StubImage("/cache/series-poster.png", "image/png", isAvailable: true);

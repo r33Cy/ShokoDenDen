@@ -4,6 +4,7 @@ using Shoko.Abstractions.Config;
 using Shoko.Abstractions.UI.Attributes;
 using Shoko.Abstractions.UI.Enums;
 using ShokoDenDen.Discord;
+using ShokoDenDen.Templates;
 
 namespace ShokoDenDen.Configuration;
 
@@ -24,6 +25,22 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
     public string? DiscordWebhookUrl { get; set; }
 
     /// <summary>
+    /// Optional base URL of the Shoko Server Web UI used to build clickable embed title links.
+    /// </summary>
+    [Display(
+        Name = "Shoko Web UI Base URL",
+        Description = "Optional base URL of your Shoko Server Web UI (e.g. https://shoko.example.com) for clickable embed titles.")]
+    public string? ShokoWebUiBaseUrl { get; set; }
+
+    /// <summary>
+    /// Optional author label displayed at the top of Discord embeds.
+    /// </summary>
+    [Display(
+        Name = "Instance Name",
+        Description = "Optional author label displayed at the top of Discord embeds (defaults to ShokoDenDen).")]
+    public string? InstanceName { get; set; }
+
+    /// <summary>
     /// Controls which Shoko Server events trigger Discord notifications.
     /// </summary>
     [Display(
@@ -41,6 +58,34 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
     public ConfigurationActionResult TestWebhook(ConfigurationActionContext<ShokoDenDenConfiguration> context) =>
         SendTestWebhook(context, TimeSpan.FromSeconds(10));
 
+    /// <summary>
+    /// Restores <c>templates.json</c> to the built-in default notification card templates.
+    /// </summary>
+    /// <param name="context">Configuration action context supplied by Shoko Server.</param>
+    /// <returns>Inline UI action result indicating success or failure.</returns>
+    [Display(
+        Name = "Reset Templates to Defaults",
+        Description = "Restore templates.json to the built-in default Discord notification card layouts.")]
+    [CustomAction(Theme = DisplayColorTheme.Warning, Position = DisplayButtonPosition.End)]
+    public ConfigurationActionResult ResetTemplates(ConfigurationActionContext<ShokoDenDenConfiguration> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        try
+        {
+            var templateProvider = context.PluginManager.GetRequiredService<NotificationTemplateProvider>();
+            if (templateProvider.TryResetToDefaults(out _))
+                return new("Notification templates reset to defaults.", DisplayColorTheme.Important);
+
+            return new("Failed to reset notification templates. Check the Shoko Server logs for details.", DisplayColorTheme.Danger);
+        }
+        catch (Exception ex)
+        {
+            context.Logger.LogError(ex, "Unexpected error while resetting notification templates.");
+            return new("An unexpected error occurred while resetting notification templates.", DisplayColorTheme.Danger);
+        }
+    }
+
     internal ConfigurationActionResult SendTestWebhook(
         ConfigurationActionContext<ShokoDenDenConfiguration> context,
         TimeSpan timeout)
@@ -57,8 +102,16 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         try
         {
             var client = context.PluginManager.GetRequiredService<DiscordWebhookClient>();
+            var templateProvider = context.PluginManager.GetRequiredService<NotificationTemplateProvider>();
+            var templates = templateProvider.GetTemplates();
+            var sampleTokens = TokenMapBuilder.CreateSampleTokenMap(context.Configuration?.ShokoWebUiBaseUrl);
+            var envelope = DiscordEmbedFormatter.TestNotification(
+                templates,
+                sampleTokens,
+                context.Configuration?.InstanceName);
+
             using var cts = new CancellationTokenSource(timeout);
-            var sent = client.SendPayloadAsync(webhookUrl, DiscordEmbedFormatter.TestNotification(), cts.Token)
+            var sent = client.SendNotificationAsync(webhookUrl, envelope, cts.Token)
                 .GetAwaiter()
                 .GetResult();
 
@@ -89,9 +142,11 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         public bool ReleaseSaved { get; set; } = true;
 
         /// <summary>
-        /// Send a notification when release matching fails.
+        /// Send a notification when release matching fails and requires manual intervention.
         /// </summary>
-        [Display(Name = "Mapping Failed", Description = "Notify when a release search fails without being cancelled.")]
+        [Display(
+            Name = "Manual Interaction Needed (Mapping Failed)",
+            Description = "Notify when automatic release matching fails without being cancelled.")]
         public bool MappingFailed { get; set; } = true;
 
         /// <summary>
