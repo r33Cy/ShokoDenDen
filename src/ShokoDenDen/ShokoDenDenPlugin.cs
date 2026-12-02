@@ -1,0 +1,24 @@
+using Microsoft.Extensions.DependencyInjection;
+using Shoko.Abstractions.Plugin;
+
+namespace ShokoDenDen;
+
+/// <summary>
+/// Entry point and v6 service registration for the Shoko Den Den notification plugin.
+/// </summary>
+public class ShokoDenDenPlugin : IPlugin, IPluginServiceRegistration
+{
+    /// <inheritdoc />
+    public Guid ID { get; } = new("7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74");
+
+    /// <inheritdoc />
+    public string Name => "Shoko Den Den";
+
+    /// <inheritdoc />
+    public string? Description => "Sends real-time Discord Webhook notifications for Shoko Server events.";
+
+    /// <inheritdoc />
+    public static void RegisterServices(IServiceCollection serviceCollection, IApplicationPaths applicationPaths)
+    {
+    }
+}
