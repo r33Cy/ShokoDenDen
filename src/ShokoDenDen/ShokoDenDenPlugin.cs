@@ -20,6 +20,8 @@ public class ShokoDenDenPlugin : IPlugin<ShokoDenDenConfiguration>, IPluginServi
     /// <inheritdoc />
     public static void RegisterServices(IServiceCollection serviceCollection, IApplicationPaths applicationPaths)
     {
+        serviceCollection.AddHttpClient<DiscordWebhookClient>()
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         serviceCollection.AddHostedService<EventSubscriberService>();
     }
 }
