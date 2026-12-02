@@ -18,10 +18,10 @@ Canonical terms used across ShokoDenDen code, specifications, and issues (target
 ## ShokoDenDen Components
 
 - **`ShokoDenDenPlugin`**: Main plugin class implementing `IPlugin<ShokoDenDenConfiguration>` and `IPluginServiceRegistration`.
-- **`ShokoDenDenConfiguration`**: Code-first configuration model implementing `IPluginConfiguration` and `IVisibleConfiguration`, holding `DiscordWebhookUrl`, `EnabledEvents`, and the `TestWebhook` custom action.
-- **`EventSubscriberService`**: `BackgroundService` (`IHostedService`) that attaches to `IVideoService`, `IVideoReleaseService`, and `IMetadataService`, enqueues formatted payloads into a bounded `Channel<DiscordWebhookPayload>`, and drains them sequentially through `DiscordWebhookClient`.
-- **`DiscordEmbedFormatter`**: Pure static mapper converting Shoko event arguments into `DiscordWebhookPayload` objects.
-- **`DiscordWebhookClient`**: HTTP client wrapper responsible for validating Discord webhook URLs, serialising `DiscordWebhookPayload` objects, handling `429 Retry-After` backoff, and posting without propagating HTTP errors.
+- **`ShokoDenDenConfiguration`**: Code-first configuration model implementing `IPluginConfiguration` and `IVisibleConfiguration`, holding `DiscordWebhookUrl`, `ShokoWebUiBaseUrl`, `InstanceName`, `EnabledEvents`, and the `TestWebhook` / `ResetTemplates` custom actions.
+- **`EventSubscriberService`**: `BackgroundService` (`IHostedService`) that attaches to `IVideoService`, `IVideoReleaseService`, and `IMetadataService`, enqueues formatted `NotificationEnvelope` items into a bounded `Channel<NotificationEnvelope>`, and drains them sequentially through `DiscordWebhookClient`.
+- **`DiscordEmbedFormatter`**: Pure static mapper converting Shoko event arguments and templates into `NotificationEnvelope` objects.
+- **`DiscordWebhookClient`**: HTTP client wrapper responsible for validating Discord webhook URLs, serialising `DiscordWebhookPayload` objects, attaching local artwork via `multipart/form-data` (with plain-JSON fallback), handling `429 Retry-After` backoff, and posting without propagating HTTP errors.
 - **`DiscordWebhookPayload`**: POCO hierarchy (`DiscordWebhookPayload`, `DiscordEmbed`, fields, footer) matching Discord's Webhook JSON schema.
 - **`NotificationTemplate`**: Declarative JSON layout definition for a primary notification card (`EpisodeMatched`, `MovieMatched`, `SeriesAdded`, `ManualInteractionNeeded`), specifying title, description, colour, artwork flags, and ordered `{token}` fields where empty-token fields are omitted automatically.
 - **`TokenMap`**: Resolved dictionary of pre-composed smart tokens and atomic metadata/media tokens derived from a Shoko event and evaluated against a `NotificationTemplate`.
