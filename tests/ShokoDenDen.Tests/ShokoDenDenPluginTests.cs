@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Shoko.Abstractions.Plugin;
 
 namespace ShokoDenDen.Tests;
@@ -19,5 +21,17 @@ public class ShokoDenDenPluginTests
     public void Plugin_ImplementsServiceRegistration()
     {
         Assert.True(typeof(IPluginServiceRegistration).IsAssignableFrom(typeof(ShokoDenDenPlugin)));
+    }
+
+    [Fact]
+    public void RegisterServices_RegistersEventSubscriberServiceAsHostedService()
+    {
+        var services = new ServiceCollection();
+
+        ShokoDenDenPlugin.RegisterServices(services, null!);
+
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(IHostedService) &&
+            descriptor.ImplementationType == typeof(EventSubscriberService));
     }
 }
