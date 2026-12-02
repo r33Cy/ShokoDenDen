@@ -28,6 +28,55 @@ public class SettingsPageEndpointsTests
     }
 
     [Fact]
+    public void EmbeddedSettingsHtml_ContainsConfigurationIntegrationContract()
+    {
+        var html = SettingsPageEndpoints.HtmlContent;
+
+        Assert.Contains("7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/Plugin/ShokoDenDen/Settings", html);
+        Assert.Contains("/Configuration", html);
+        Assert.Contains("***SECRET-UNCHANGED", html);
+
+        string[] requiredFieldKeys =
+        [
+            "DiscordWebhookUrl",
+            "ShokoWebUiBaseUrl",
+            "InstanceName",
+            "EnabledEvents",
+            "ReleaseSaved",
+            "MappingFailed",
+            "VideoFileDetected",
+            "VideoFileHashed",
+            "VideoFileRelocated",
+            "VideoFileDeleted",
+            "SeriesAdded",
+        ];
+
+        foreach (var key in requiredFieldKeys)
+        {
+            Assert.Contains(key, html);
+        }
+
+        Assert.Contains("PerformAction", html);
+        Assert.Contains("TestWebhook", html);
+        Assert.Contains("ResetTemplates", html);
+        Assert.Contains("sessionStorage", html);
+        Assert.Contains("localStorage", html);
+        Assert.Contains("apikey", html);
+        Assert.Contains("403", html);
+    }
+
+    [Fact]
+    public void EmbeddedSettingsHtml_HasNoBlockedModalsOrExternalAssets()
+    {
+        var html = SettingsPageEndpoints.HtmlContent;
+
+        Assert.DoesNotContain("window.confirm", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<script src=", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<link ", html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task RegisterServices_MapsSettingsPageEndpointWithSecurityHeaders()
     {
         var builder = WebApplication.CreateBuilder();
