@@ -66,10 +66,4 @@ appsettings.Development.json
 # ==========================================
 # AI Agent Workspaces
 # ==========================================
-# Ignore temporary AI task checklists
-.agents/tasks/
-
-# Ignore raw planning transcripts, but explicitly keep design, research, and summaries
-.agents/planning/*/*
-!.agents/planning/*/design/
-!.agents/planning/*/research/
+.scratch/

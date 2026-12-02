@@ -1,0 +1,25 @@
+# Domain Glossary
+
+Canonical terms used across Shoko Den Den code, specifications, and issues (targeting Shoko Server v6).
+
+## Shoko Server Integration
+
+- **`IPlugin` / `IPlugin<TConfiguration>`**: Primary Shoko Server v6 plugin interface (`Shoko.Abstractions.Plugin`) providing stable `Guid ID`, `Name`, `Description`, lifecycle hooks (`Setup`, `Ready`), and optional binding to the plugin's main `IPluginConfiguration`. Must have a `public` parameterless constructor.
+- **`IPluginServiceRegistration`**: Optional Shoko interface (`Shoko.Abstractions.Plugin`) declaring `static abstract void RegisterServices(IServiceCollection, IApplicationPaths)` to register services and `IHostedService` implementations before the DI container is built.
+- **`IPluginConfiguration` / `IVisibleConfiguration`**: Marker interfaces (`Shoko.Abstractions.Config`) for code-first configuration classes. Shoko automatically generates a JSON schema, persists to `<ConfigurationsPath>/<plugin-id>/<display-name>.json`, masks secrets, and renders a native Settings UI page.
+- **`ConfigurationProvider<TConfig>`**: Open generic singleton provided by Shoko (`Shoko.Abstractions.Config`) for loading (`Load()`), saving (`Save()`), validating, and observing (`Saved`) a plugin's configuration. Always call `Load()` at point of use rather than caching in constructors.
+- **`CustomAction`**: Attribute (`Shoko.Abstractions.UI.Attributes`) placed on an instance method of a configuration class to render an action button (e.g., "Test Webhook") directly in Shoko's native Settings UI.
+- **`IVideoService`**: Shoko core service (`Shoko.Abstractions.Video.Services`) emitting physical video file lifecycle events (`VideoFileDetected`, `VideoFileHashed`, `VideoFileRelocated`, `VideoFileDeleted`).
+- **`IVideoReleaseService`**: Shoko core service (`Shoko.Abstractions.Video.Services`) emitting release matching events (`ReleaseSaved`, `ReleaseDeleted`, `SearchCompleted`).
+- **`IMetadataService`**: Shoko core service (`Shoko.Abstractions.Metadata.Services`) emitting metadata events (`SeriesAdded`, etc.).
+- **`ReleaseSaved`**: Event on `IVideoReleaseService` raised when a video file is matched to a release/episode (the primary "new episode recognised" trigger).
+- **`MappingFailed`**: Logical notification event triggered when `IVideoReleaseService.SearchCompleted` fires with `!IsSuccessful && !IsCancelled`.
+
+## Shoko Den Den Components
+
+- **`ShokoDenDenPlugin`**: Main plugin class implementing `IPlugin<ShokoDenDenConfiguration>` and `IPluginServiceRegistration`.
+- **`ShokoDenDenConfiguration`**: Code-first configuration model implementing `IPluginConfiguration` and `IVisibleConfiguration`, holding `DiscordWebhookUrl`, `EnabledEvents`, and the `TestWebhook` custom action.
+- **`EventSubscriberService`**: `BackgroundService` (`IHostedService`) that attaches to `IVideoService`, `IVideoReleaseService`, and `IMetadataService`, enqueues formatted payloads into a bounded `Channel<DiscordWebhookPayload>`, and drains them sequentially through `DiscordWebhookClient`.
+- **`DiscordEmbedFormatter`**: Pure static mapper converting Shoko event arguments into `DiscordWebhookPayload` objects.
+- **`DiscordWebhookClient`**: HTTP client wrapper responsible for validating Discord webhook URLs, serialising `DiscordWebhookPayload` objects, handling `429 Retry-After` backoff, and posting without propagating HTTP errors.
+- **`DiscordWebhookPayload`**: POCO hierarchy (`DiscordWebhookPayload`, `DiscordEmbed`, fields, footer) matching Discord's Webhook JSON schema.
