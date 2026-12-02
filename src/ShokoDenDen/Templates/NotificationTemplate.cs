@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace ShokoDenDen;
+namespace ShokoDenDen.Templates;
 
 /// <summary>
 /// Declarative layout definitions for the four primary ShokoDenDen notification cards.

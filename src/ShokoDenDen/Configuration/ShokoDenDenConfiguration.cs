@@ -3,8 +3,9 @@ using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Config;
 using Shoko.Abstractions.UI.Attributes;
 using Shoko.Abstractions.UI.Enums;
+using ShokoDenDen.Discord;
 
-namespace ShokoDenDen;
+namespace ShokoDenDen.Configuration;
 
 /// <summary>
 /// Configuration for the ShokoDenDen notification plugin.

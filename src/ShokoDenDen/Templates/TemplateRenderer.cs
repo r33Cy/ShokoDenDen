@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using ShokoDenDen.Discord;
 
-namespace ShokoDenDen;
+namespace ShokoDenDen.Templates;
 
 /// <summary>
 /// Contextual embed metadata supplied alongside a <see cref="NotificationTemplate"/> during rendering.

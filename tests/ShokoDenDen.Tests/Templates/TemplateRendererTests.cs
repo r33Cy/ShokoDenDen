@@ -1,4 +1,7 @@
-namespace ShokoDenDen.Tests;
+using ShokoDenDen.Discord;
+using ShokoDenDen.Templates;
+
+namespace ShokoDenDen.Tests.Templates;
 
 public class TemplateRendererTests
 {

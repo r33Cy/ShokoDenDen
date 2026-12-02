@@ -7,8 +7,10 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Config;
 using Shoko.Abstractions.Config.Services;
+using ShokoDenDen.Configuration;
+using ShokoDenDen.Discord;
 
-namespace ShokoDenDen.Tests;
+namespace ShokoDenDen.Tests.Discord;
 
 public class DiscordWebhookClientTests
 {

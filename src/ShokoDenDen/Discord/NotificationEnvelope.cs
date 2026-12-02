@@ -1,4 +1,4 @@
-namespace ShokoDenDen;
+namespace ShokoDenDen.Discord;
 
 /// <summary>
 /// Target slot inside a <see cref="DiscordEmbed"/> for a locally attached image.

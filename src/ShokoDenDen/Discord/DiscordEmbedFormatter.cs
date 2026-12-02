@@ -4,7 +4,7 @@ using Shoko.Abstractions.Metadata.Events;
 using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Events;
 
-namespace ShokoDenDen;
+namespace ShokoDenDen.Discord;
 
 /// <summary>
 /// Pure static mapper converting Shoko Server events into Discord Webhook Rich Embed payloads.

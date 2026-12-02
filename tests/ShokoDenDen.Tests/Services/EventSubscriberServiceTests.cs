@@ -18,8 +18,11 @@ using Shoko.Abstractions.Video.Events;
 using Shoko.Abstractions.Video.Hashing;
 using Shoko.Abstractions.Video.Release;
 using Shoko.Abstractions.Video.Services;
+using ShokoDenDen.Configuration;
+using ShokoDenDen.Discord;
+using ShokoDenDen.Services;
 
-namespace ShokoDenDen.Tests;
+namespace ShokoDenDen.Tests.Services;
 
 public class EventSubscriberServiceTests
 {

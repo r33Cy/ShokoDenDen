@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace ShokoDenDen;
+namespace ShokoDenDen.Discord;
 
 /// <summary>
 /// Top-level payload sent to a Discord Webhook endpoint.

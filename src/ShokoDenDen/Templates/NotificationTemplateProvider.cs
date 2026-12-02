@@ -1,8 +1,9 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Plugin;
+using ShokoDenDen;
 
-namespace ShokoDenDen;
+namespace ShokoDenDen.Templates;
 
 /// <summary>
 /// Loads, caches, auto-seeds, and resets declarative notification templates in <c>templates.json</c>.

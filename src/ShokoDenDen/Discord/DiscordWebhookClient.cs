@@ -6,8 +6,9 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Config;
+using ShokoDenDen.Configuration;
 
-namespace ShokoDenDen;
+namespace ShokoDenDen.Discord;
 
 /// <summary>
 /// Validates Discord webhook URLs and dispatches Rich Embed payloads with rate-limit handling.

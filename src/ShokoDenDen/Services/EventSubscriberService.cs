@@ -7,8 +7,10 @@ using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.Video.Events;
 using Shoko.Abstractions.Video.Services;
+using ShokoDenDen.Configuration;
+using ShokoDenDen.Discord;
 
-namespace ShokoDenDen;
+namespace ShokoDenDen.Services;
 
 /// <summary>
 /// Subscribes to Shoko Server lifecycle and matching events and drains queued notifications sequentially.

@@ -1,5 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Shoko.Abstractions.Plugin;
+using ShokoDenDen.Configuration;
+using ShokoDenDen.Discord;
+using ShokoDenDen.Services;
 
 namespace ShokoDenDen;
 

@@ -1,6 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shoko.Abstractions.Plugin;
+using ShokoDenDen.Configuration;
+using ShokoDenDen.Discord;
+using ShokoDenDen.Services;
 
 namespace ShokoDenDen.Tests;
 

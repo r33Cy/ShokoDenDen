@@ -2,8 +2,9 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Plugin;
+using ShokoDenDen.Templates;
 
-namespace ShokoDenDen.Tests;
+namespace ShokoDenDen.Tests.Templates;
 
 public class NotificationTemplateProviderTests
 {

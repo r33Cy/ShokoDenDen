@@ -9,8 +9,9 @@ using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Events;
 using Shoko.Abstractions.Video.Hashing;
 using Shoko.Abstractions.Video.Release;
+using ShokoDenDen.Discord;
 
-namespace ShokoDenDen.Tests;
+namespace ShokoDenDen.Tests.Discord;
 
 public class DiscordEmbedFormatterTests
 {
