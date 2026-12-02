@@ -5,7 +5,7 @@ namespace ShokoDenDen;
 /// <summary>
 /// Top-level payload sent to a Discord Webhook endpoint.
 /// </summary>
-public sealed class DiscordWebhookPayload
+public sealed record DiscordWebhookPayload
 {
     /// <summary>
     /// Optional plain-text message content.
@@ -23,13 +23,19 @@ public sealed class DiscordWebhookPayload
 /// <summary>
 /// Discord Rich Embed object.
 /// </summary>
-public sealed class DiscordEmbed
+public sealed record DiscordEmbed
 {
     /// <summary>
     /// Embed title.
     /// </summary>
     [JsonPropertyName("title")]
     public string? Title { get; init; }
+
+    /// <summary>
+    /// Clickable URL rendered on the embed title.
+    /// </summary>
+    [JsonPropertyName("url")]
+    public string? Url { get; init; }
 
     /// <summary>
     /// Embed description body.
@@ -42,6 +48,24 @@ public sealed class DiscordEmbed
     /// </summary>
     [JsonPropertyName("color")]
     public int? Color { get; init; }
+
+    /// <summary>
+    /// Author header rendered above the embed title.
+    /// </summary>
+    [JsonPropertyName("author")]
+    public DiscordEmbedAuthor? Author { get; init; }
+
+    /// <summary>
+    /// Thumbnail image displayed in the upper-right corner of the embed.
+    /// </summary>
+    [JsonPropertyName("thumbnail")]
+    public DiscordEmbedMedia? Thumbnail { get; init; }
+
+    /// <summary>
+    /// Large primary image displayed inside the embed.
+    /// </summary>
+    [JsonPropertyName("image")]
+    public DiscordEmbedMedia? Image { get; init; }
 
     /// <summary>
     /// Structured key-value fields displayed inside the embed.
@@ -96,4 +120,28 @@ public sealed class DiscordEmbedFooter
     /// </summary>
     [JsonPropertyName("text")]
     public required string Text { get; init; }
+}
+
+/// <summary>
+/// Author header metadata inside a <see cref="DiscordEmbed"/>.
+/// </summary>
+public sealed class DiscordEmbedAuthor
+{
+    /// <summary>
+    /// Author display name.
+    /// </summary>
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+}
+
+/// <summary>
+/// Image or thumbnail reference inside a <see cref="DiscordEmbed"/>.
+/// </summary>
+public sealed class DiscordEmbedMedia
+{
+    /// <summary>
+    /// Public HTTPS URL or <c>attachment://</c> filename reference.
+    /// </summary>
+    [JsonPropertyName("url")]
+    public required string Url { get; init; }
 }
