@@ -1,26 +1,80 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Config;
+using Shoko.Abstractions.UI.Attributes;
+using Shoko.Abstractions.UI.Enums;
 
 namespace ShokoDenDen;
 
 /// <summary>
 /// Configuration for the ShokoDenDen notification plugin.
 /// </summary>
-[Display(Name = "ShokoDenDen")]
+[Display(Name = "ShokoDenDen", Description = "Configure Discord Webhook notifications for Shoko Server events.")]
+[Section(DisplaySectionType.FieldSet, DefaultSectionName = "Discord Webhook")]
 public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfiguration
 {
     /// <summary>
     /// Discord channel webhook URL used to send notifications.
     /// </summary>
-    [Display(Name = "Discord Webhook URL", Description = "Discord channel webhook URL used to send notifications.")]
+    [Display(
+        Name = "Discord Webhook URL",
+        Description = "HTTPS webhook URL from Discord (Server Settings → Integrations → Webhooks).")]
     [DataType(DataType.Password)]
     public string? DiscordWebhookUrl { get; set; }
 
     /// <summary>
     /// Controls which Shoko Server events trigger Discord notifications.
     /// </summary>
-    [Display(Name = "Enabled Events", Description = "Choose which Shoko Server events trigger Discord notifications.")]
+    [Display(
+        Name = "Enabled Events",
+        Description = "Choose which Shoko Server events trigger Discord notifications.")]
     public EnabledEventsConfiguration EnabledEvents { get; set; } = new();
+
+    /// <summary>
+    /// Sends a test notification to the currently configured Discord Webhook URL.
+    /// </summary>
+    /// <param name="context">Configuration action context supplied by Shoko Server.</param>
+    /// <returns>Inline UI action result indicating success, validation warning, or failure.</returns>
+    [Display(Name = "Test Webhook", Description = "Send a test notification to the configured Discord Webhook URL.")]
+    [CustomAction(Theme = DisplayColorTheme.Primary, Position = DisplayButtonPosition.End)]
+    public ConfigurationActionResult TestWebhook(ConfigurationActionContext<ShokoDenDenConfiguration> context) =>
+        SendTestWebhook(context, TimeSpan.FromSeconds(10));
+
+    internal ConfigurationActionResult SendTestWebhook(
+        ConfigurationActionContext<ShokoDenDenConfiguration> context,
+        TimeSpan timeout)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var webhookUrl = context.Configuration?.DiscordWebhookUrl;
+        if (string.IsNullOrWhiteSpace(webhookUrl))
+            return new("Please enter a Discord Webhook URL first.", DisplayColorTheme.Warning);
+
+        if (!DiscordWebhookClient.IsValidWebhookUrl(webhookUrl))
+            return new("The Discord Webhook URL must be a valid HTTPS Discord webhook endpoint.", DisplayColorTheme.Warning);
+
+        try
+        {
+            var client = context.PluginManager.GetRequiredService<DiscordWebhookClient>();
+            using var cts = new CancellationTokenSource(timeout);
+            var sent = client.SendPayloadAsync(webhookUrl, DiscordEmbedFormatter.TestNotification(), cts.Token)
+                .GetAwaiter()
+                .GetResult();
+
+            if (sent)
+                return new("Test notification sent successfully.", DisplayColorTheme.Important);
+
+            if (cts.IsCancellationRequested)
+                return new("Timed out while sending the test notification to Discord.", DisplayColorTheme.Danger);
+
+            return new("Failed to send the test notification. Check the Shoko Server logs for details.", DisplayColorTheme.Danger);
+        }
+        catch (Exception ex)
+        {
+            context.Logger.LogError(ex, "Unexpected error while sending Discord test notification.");
+            return new("An unexpected error occurred while sending the test notification.", DisplayColorTheme.Danger);
+        }
+    }
 
     /// <summary>
     /// Per-event notification toggles.
