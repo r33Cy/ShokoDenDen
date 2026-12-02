@@ -31,6 +31,20 @@ public class ShokoDenDenPluginTests
     }
 
     [Fact]
+    public void Plugin_EmbedsThumbnailAndIconResource()
+    {
+        IPlugin plugin = new ShokoDenDenPlugin();
+
+        Assert.Equal("ShokoDenDen.assets.logo.png", plugin.EmbeddedThumbnailResourceName);
+        Assert.Equal("ShokoDenDen.assets.logo.png", plugin.EmbeddedIconResourceName);
+
+        using var stream = typeof(ShokoDenDenPlugin).Assembly
+            .GetManifestResourceStream(plugin.EmbeddedThumbnailResourceName!);
+        Assert.NotNull(stream);
+        Assert.True(stream.Length > 0);
+    }
+
+    [Fact]
     public void RegisterServices_RegistersEventSubscriberServiceAsHostedService()
     {
         var services = new ServiceCollection();

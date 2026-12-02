@@ -16,6 +16,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\logo.png" LogicalName="ShokoDenDen.assets.logo.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="ShokoDenDen.Tests" />
   </ItemGroup>
 

@@ -27,6 +27,12 @@ public class ShokoDenDenPlugin : IPlugin<ShokoDenDenConfiguration>, IPluginServi
     public string? Description => "Sends real-time Discord Webhook notifications for Shoko Server events.";
 
     /// <inheritdoc />
+    public string? EmbeddedThumbnailResourceName => "ShokoDenDen.assets.logo.png";
+
+    /// <inheritdoc />
+    public string? EmbeddedIconResourceName => "ShokoDenDen.assets.logo.png";
+
+    /// <inheritdoc />
     public static void RegisterServices(IServiceCollection serviceCollection, IApplicationPaths applicationPaths)
     {
         serviceCollection.AddHttpClient<DiscordWebhookClient>()

@@ -49,6 +49,8 @@ dotnet build src/ShokoDenDen/ShokoDenDen.csproj -c Release
 
 The built plugin DLL is output to `src/ShokoDenDen/bin/Release/net10.0/ShokoDenDen.dll` (`Shoko.Abstractions.dll` is intentionally excluded).
 
+On Windows, you can also run `powershell -ExecutionPolicy Bypass -File scripts\build.ps1` (supports `-Clean`, `-Test`, `-Configuration Release|Debug`, and `-InstallPath <plugins-folder>`).
+
 ### Install & Register in Shoko Server
 
 1. Copy `ShokoDenDen.dll` into Shoko Server's `plugins` folder. Putting it in its own subfolder (such as `<ShokoDataPath>/plugins/ShokoDenDen/ShokoDenDen.dll`) keeps things tidy, though dropping it straight into `plugins/` works too.

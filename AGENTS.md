@@ -12,7 +12,9 @@ The project is organized to separate the C# plugin code from external dependenci
   - `Templates/`: Declarative notification templates, renderer, and `templates.json` provider (`ShokoDenDen.Templates`).
   - `Services/`: Background hosted services such as `EventSubscriberService` (`ShokoDenDen.Services`).
 - `tests/ShokoDenDen.Tests/`: xUnit unit test project mirroring `src/ShokoDenDen/` (`Configuration/`, `Discord/`, `Templates/`, `Services/`).
-- `external/ShokoServer/`: A Git submodule pointing to the Shoko Server source. We reference `Shoko.Abstractions` from here.
+- `scripts/`: Reusable local build and helper scripts (`build.ps1`).
+- `external/ShokoServer/`: A Git submodule pointing to the Shoko Server source (`v6.0.0`). We reference `Shoko.Abstractions` from here.
+- `external/Shoko-WebUI/`: A Git submodule pointing to the Shoko Web UI source (`v2.6.0`) for inspecting Settings/Plugin UI behaviour.
 - `.scratch/<feature-slug>/`: Local-only (gitignored) feature specs (`spec.md`) and implementation issue tickets (`issues/`).
 
 ## Repo-Specific Tools & Integration
@@ -36,6 +38,9 @@ The project is organized to separate the C# plugin code from external dependenci
 - **Naming:** Always write the plugin and display name as `ShokoDenDen` (one word, no spaces).
 - **3-Axis Code Review:** During `/implement`, run three parallel review axes: **Standards**, **Spec**, and **Ponytail Review**.
 - **Test Project Reference & Clean Output:** Because `src/ShokoDenDen/ShokoDenDen.csproj` sets `Private="false" ExcludeAssets="runtime"` on `Shoko.Abstractions.csproj`, test projects (`tests/ShokoDenDen.Tests/`) must keep a direct `ProjectReference` to `Shoko.Abstractions.csproj` without those flags so `Shoko.Abstractions.dll` loads at test runtime. Clear stale `src/ShokoDenDen/bin` and `obj` before verifying output exclusion.
+- **Local Build Script (`scripts/build.ps1`):** Builds `src/ShokoDenDen/ShokoDenDen.csproj`, verifies `ShokoDenDen.dll` is produced without `Shoko.Abstractions.dll`, and optionally cleans, tests, or copies the DLL to a local Shoko Server `plugins/` folder.
+  - CLI parameters: `-Configuration Release|Debug` (default `Release`), `-Clean`, `-Test`, `-InstallPath <dir>`.
+  - Examples: `powershell -ExecutionPolicy Bypass -File scripts\build.ps1`, `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Clean -Test`, `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Clean -InstallPath "$env:ProgramData\ShokoServer\plugins\ShokoDenDen"`.
 
 ## Agent skills
 
