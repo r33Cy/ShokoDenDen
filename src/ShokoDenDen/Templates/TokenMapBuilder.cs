@@ -262,7 +262,7 @@ public sealed partial class TokenMapBuilder
         };
 
         if (TryParseBaseUri(shokoWebUiBaseUrl, out var baseUri))
-            tokens["embed.url"] = CombineUri(baseUri, "/webui/series/1/episode/7");
+            tokens["embed.url"] = CombineUri(baseUri, "/webui", "/collection/series/1");
 
         return tokens;
     }
@@ -629,7 +629,7 @@ public sealed partial class TokenMapBuilder
         return null;
     }
 
-    private static bool TryParseBaseUri(string? rawBaseUrl, out Uri baseUri)
+    internal static bool TryParseBaseUri(string? rawBaseUrl, out Uri baseUri)
     {
         baseUri = null!;
         if (string.IsNullOrWhiteSpace(rawBaseUrl))
@@ -645,7 +645,7 @@ public sealed partial class TokenMapBuilder
         return true;
     }
 
-    private static string CombineUri(Uri baseUri, params string?[] segments)
+    private static string CombineUri(Uri baseUri, string? mountPath, string? route)
     {
         var authority = baseUri.GetLeftPart(UriPartial.Authority);
         var pathParts = new List<string>();
@@ -654,15 +654,17 @@ public sealed partial class TokenMapBuilder
         if (!string.IsNullOrEmpty(basePath))
             pathParts.Add(basePath);
 
-        foreach (var segment in segments)
+        var trimmedMount = mountPath?.Trim('/');
+        if (!string.IsNullOrEmpty(trimmedMount)
+            && !basePath.Equals(trimmedMount, StringComparison.OrdinalIgnoreCase)
+            && !basePath.EndsWith($"/{trimmedMount}", StringComparison.OrdinalIgnoreCase))
         {
-            if (string.IsNullOrWhiteSpace(segment))
-                continue;
-
-            var trimmed = segment.Trim('/');
-            if (!string.IsNullOrEmpty(trimmed))
-                pathParts.Add(trimmed);
+            pathParts.Add(trimmedMount);
         }
+
+        var trimmedRoute = route?.Trim('/');
+        if (!string.IsNullOrEmpty(trimmedRoute))
+            pathParts.Add(trimmedRoute);
 
         return pathParts.Count == 0
             ? $"{authority}/"

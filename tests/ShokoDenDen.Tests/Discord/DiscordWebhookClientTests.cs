@@ -61,7 +61,6 @@ public class DiscordWebhookClientTests
         var timestamp = new DateTimeOffset(2026, 12, 2, 1, 0, 0, TimeSpan.Zero);
         var payload = new DiscordWebhookPayload
         {
-            Content = "Hello",
             Embeds =
             [
                 new DiscordEmbed
@@ -89,7 +88,7 @@ public class DiscordWebhookClientTests
 
         using var json = JsonDocument.Parse(request.Body!);
         var root = json.RootElement;
-        Assert.Equal("Hello", root.GetProperty("content").GetString());
+        Assert.False(root.TryGetProperty("content", out _));
         var embed = root.GetProperty("embeds")[0];
         Assert.Equal("Episode Matched", embed.GetProperty("title").GetString());
         Assert.Equal("One Piece - 01", embed.GetProperty("description").GetString());
@@ -142,7 +141,7 @@ public class DiscordWebhookClientTests
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
         var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration());
 
-        var result = await client.SendNotificationAsync(invalidUrl, new NotificationEnvelope(new DiscordWebhookPayload { Content = "Test" }));
+        var result = await client.SendNotificationAsync(invalidUrl, new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "Test" }] }));
 
         Assert.False(result);
         Assert.Empty(handler.Requests);
@@ -160,12 +159,12 @@ public class DiscordWebhookClientTests
         var config = new ShokoDenDenConfiguration { DiscordWebhookUrl = null };
         var (client, _) = CreateClient(handler, () => config);
 
-        var firstResult = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Content = "First" }));
+        var firstResult = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "First" }] }));
         Assert.False(firstResult);
         Assert.Empty(handler.Requests);
 
         config.DiscordWebhookUrl = ValidWebhookUrl;
-        var secondResult = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Content = "Second" }));
+        var secondResult = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "Second" }] }));
         Assert.True(secondResult);
         Assert.Single(handler.Requests);
     }
@@ -188,7 +187,7 @@ public class DiscordWebhookClientTests
         });
         var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
 
-        var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Content = "Burst" }));
+        var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "Burst" }] }));
 
         Assert.True(result);
         Assert.Equal(2, handler.Requests.Count);
@@ -207,7 +206,7 @@ public class DiscordWebhookClientTests
         });
         var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
 
-        var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Content = "Cancelled" }), cts.Token);
+        var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "Cancelled" }] }), cts.Token);
 
         Assert.False(result);
         Assert.Single(handler.Requests);
@@ -235,7 +234,7 @@ public class DiscordWebhookClientTests
         var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
 
-        var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Content = "HugeRetryAfter" }), cts.Token);
+        var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "HugeRetryAfter" }] }), cts.Token);
 
         Assert.False(result);
         Assert.Single(handler.Requests);
@@ -250,7 +249,7 @@ public class DiscordWebhookClientTests
             Task.FromResult(new HttpResponseMessage(statusCode)));
         var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
 
-        var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Content = "Error" }));
+        var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "Error" }] }));
 
         Assert.False(result);
         Assert.Contains(logger.Entries, e => e.Level >= LogLevel.Warning);
@@ -263,7 +262,7 @@ public class DiscordWebhookClientTests
             throw new HttpRequestException("Simulated network failure"));
         var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
 
-        var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Content = "NetworkError" }));
+        var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "NetworkError" }] }));
 
         Assert.False(result);
         Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Exception is HttpRequestException);
@@ -300,8 +299,8 @@ public class DiscordWebhookClientTests
                     ],
                 },
                 [
-                    new EmbedAttachment(EmbedAttachmentRole.Thumbnail, "poster.jpg", posterPath, "image/jpeg"),
-                    new EmbedAttachment(EmbedAttachmentRole.Image, "backdrop.png", backdropPath, "image/png"),
+                    new EmbedAttachment("poster.jpg", posterPath, "image/jpeg"),
+                    new EmbedAttachment("backdrop.png", backdropPath, "image/png"),
                 ]);
 
             var result = await client.SendNotificationAsync(envelope);
@@ -368,8 +367,8 @@ public class DiscordWebhookClientTests
                     ],
                 },
                 [
-                    new EmbedAttachment(EmbedAttachmentRole.Thumbnail, "missing-poster.jpg", missingPosterPath, "image/jpeg"),
-                    new EmbedAttachment(EmbedAttachmentRole.Image, "backdrop.png", backdropPath, "image/png"),
+                    new EmbedAttachment("missing-poster.jpg", missingPosterPath, "image/jpeg"),
+                    new EmbedAttachment("backdrop.png", backdropPath, "image/png"),
                 ]);
 
             var result = await client.SendNotificationAsync(envelope);
@@ -419,7 +418,7 @@ public class DiscordWebhookClientTests
                 ],
             },
             [
-                new EmbedAttachment(EmbedAttachmentRole.Thumbnail, "poster.jpg", missingPath, "image/jpeg"),
+                new EmbedAttachment("poster.jpg", missingPath, "image/jpeg"),
             ]);
 
         var result = await client.SendNotificationAsync(envelope);
@@ -462,8 +461,8 @@ public class DiscordWebhookClientTests
                     ],
                 },
                 [
-                    new EmbedAttachment(EmbedAttachmentRole.Thumbnail, "poster.jpg", exactPosterPath, "image/jpeg"),
-                    new EmbedAttachment(EmbedAttachmentRole.Image, "backdrop.png", oversizedBackdropPath, "image/png"),
+                    new EmbedAttachment("poster.jpg", exactPosterPath, "image/jpeg"),
+                    new EmbedAttachment("backdrop.png", oversizedBackdropPath, "image/png"),
                 ]);
 
             var result = await client.SendNotificationAsync(envelope);
@@ -529,7 +528,7 @@ public class DiscordWebhookClientTests
                     ],
                 },
                 [
-                    new EmbedAttachment(EmbedAttachmentRole.Thumbnail, "poster.jpg", posterPath, "image/jpeg"),
+                    new EmbedAttachment("poster.jpg", posterPath, "image/jpeg"),
                 ]);
 
             var result = await client.SendNotificationAsync(envelope);
@@ -591,7 +590,7 @@ public class DiscordWebhookClientTests
                     ],
                 },
                 [
-                    new EmbedAttachment(EmbedAttachmentRole.Thumbnail, "poster.jpg", posterPath, "image/jpeg"),
+                    new EmbedAttachment("poster.jpg", posterPath, "image/jpeg"),
                 ]);
 
             var result = await client.SendNotificationAsync(envelope);
@@ -639,7 +638,7 @@ public class DiscordWebhookClientTests
                     ],
                 },
                 [
-                    new EmbedAttachment(EmbedAttachmentRole.Thumbnail, "poster.jpg", posterPath, "image/jpeg"),
+                    new EmbedAttachment("poster.jpg", posterPath, "image/jpeg"),
                 ]);
 
             var result = await client.SendNotificationAsync(envelope);
@@ -693,7 +692,7 @@ public class DiscordWebhookClientTests
                     ],
                 },
                 [
-                    new EmbedAttachment(EmbedAttachmentRole.Thumbnail, "poster.jpg", posterPath, "image/jpeg"),
+                    new EmbedAttachment("poster.jpg", posterPath, "image/jpeg"),
                 ]);
 
             var result = await client.SendNotificationAsync(envelope);
@@ -736,7 +735,7 @@ public class DiscordWebhookClientTests
                     Embeds = [new DiscordEmbed { Title = "Frieren" }],
                 },
                 [
-                    new EmbedAttachment(EmbedAttachmentRole.Thumbnail, invalidFileName, posterPath, "image/jpeg"),
+                    new EmbedAttachment(invalidFileName, posterPath, "image/jpeg"),
                 ]);
 
             var result = await client.SendNotificationAsync(envelope);
@@ -783,8 +782,8 @@ public class DiscordWebhookClientTests
                     ],
                 },
                 [
-                    new EmbedAttachment(EmbedAttachmentRole.Thumbnail, "empty.jpg", emptyPath, "image/jpeg"),
-                    new EmbedAttachment(EmbedAttachmentRole.Image, "locked.png", lockedPath, "image/png"),
+                    new EmbedAttachment("empty.jpg", emptyPath, "image/jpeg"),
+                    new EmbedAttachment("locked.png", lockedPath, "image/png"),
                 ]);
 
             var result = await client.SendNotificationAsync(envelope);
@@ -834,7 +833,7 @@ public class DiscordWebhookClientTests
                     ],
                 },
                 [
-                    new EmbedAttachment(EmbedAttachmentRole.Thumbnail, "poster.jpg", posterPath, "image/jpeg"),
+                    new EmbedAttachment("poster.jpg", posterPath, "image/jpeg"),
                 ]);
 
             var result = await client.SendNotificationAsync(envelope);

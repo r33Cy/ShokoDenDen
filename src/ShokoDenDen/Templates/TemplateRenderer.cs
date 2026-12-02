@@ -9,7 +9,6 @@ namespace ShokoDenDen.Templates;
 /// </summary>
 /// <param name="AuthorName">Optional author header text.</param>
 /// <param name="FooterText">Optional footer text.</param>
-/// <param name="Url">Optional clickable embed title URL (overrides <c>{embed.url}</c> when set).</param>
 /// <param name="ThumbnailUrl">Optional thumbnail URL (for example <c>attachment://poster.jpg</c>).</param>
 /// <param name="ImageUrl">Optional primary image URL (for example <c>attachment://backdrop.png</c>).</param>
 /// <param name="FallbackColor">Fallback RGB integer colour when the template colour is empty or unparseable.</param>
@@ -17,7 +16,6 @@ namespace ShokoDenDen.Templates;
 public sealed record DiscordEmbedContext(
     string? AuthorName = null,
     string? FooterText = null,
-    string? Url = null,
     string? ThumbnailUrl = null,
     string? ImageUrl = null,
     int? FallbackColor = null,
@@ -61,7 +59,7 @@ public static partial class TemplateRenderer
         var authorName = TakeFromBudget(NonEmptyOrNull(context?.AuthorName), MaxAuthorNameLength, ref remaining);
         var footerText = TakeFromBudget(NonEmptyOrNull(context?.FooterText), MaxFooterTextLength, ref remaining);
         var description = TakeFromBudget(NonEmptyOrNull(ReplaceTokens(template.Description, tokens)), MaxDescriptionLength, ref remaining);
-        var url = NonEmptyOrNull(context?.Url) ?? NonEmptyOrNull(GetToken(tokens, "embed.url"));
+        var url = NonEmptyOrNull(GetToken(tokens, "embed.url"));
         var color = ParseColor(template.Color) ?? context?.FallbackColor;
 
         var fields = new List<DiscordEmbedField>();
@@ -211,7 +209,7 @@ public static partial class TemplateRenderer
         return clamped;
     }
 
-    private static string Truncate(string value, int maxLength)
+    internal static string Truncate(string value, int maxLength)
     {
         if (value.Length <= maxLength)
             return value;

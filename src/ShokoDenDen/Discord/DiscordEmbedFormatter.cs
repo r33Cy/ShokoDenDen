@@ -218,12 +218,12 @@ public static class DiscordEmbedFormatter
     {
         var attachments = new List<EmbedAttachment>(2);
 
-        string? TryAttach(bool enabled, IImage? image, EmbedAttachmentRole role, string baseName)
+        string? TryAttach(bool enabled, IImage? image, string baseName)
         {
             if (!enabled || !IsAvailableImage(image))
                 return null;
 
-            var attachment = CreateAttachment(image!, role, baseName);
+            var attachment = CreateAttachment(image!, baseName);
             attachments.Add(attachment);
             return $"attachment://{attachment.FileName}";
         }
@@ -231,8 +231,8 @@ public static class DiscordEmbedFormatter
         var context = new DiscordEmbedContext(
             AuthorName: ResolveAuthorName(instanceName),
             FooterText: DefaultInstanceName,
-            ThumbnailUrl: TryAttach(template.ShowPoster, posterImage, EmbedAttachmentRole.Thumbnail, "poster"),
-            ImageUrl: TryAttach(template.ShowBackdrop, backdropImage, EmbedAttachmentRole.Image, "backdrop"),
+            ThumbnailUrl: TryAttach(template.ShowPoster, posterImage, "poster"),
+            ImageUrl: TryAttach(template.ShowBackdrop, backdropImage, "backdrop"),
             FallbackColor: fallbackColor,
             Timestamp: DateTimeOffset.UtcNow);
 
@@ -243,7 +243,7 @@ public static class DiscordEmbedFormatter
     private static bool IsAvailableImage(IImage? image) =>
         image is { IsAvailable: true } && !string.IsNullOrWhiteSpace(image.LocalPath);
 
-    private static EmbedAttachment CreateAttachment(IImage image, EmbedAttachmentRole role, string baseName)
+    private static EmbedAttachment CreateAttachment(IImage image, string baseName)
     {
         var rawExtension = Path.GetExtension(image.LocalPath).TrimStart('.').ToLowerInvariant();
         var extension = !string.IsNullOrEmpty(rawExtension) && rawExtension.All(char.IsAsciiLetterOrDigit)
@@ -256,7 +256,7 @@ public static class DiscordEmbedFormatter
             ? rawContentType
             : MapExtensionToContentType(extension);
 
-        return new EmbedAttachment(role, $"{baseName}.{extension}", image.LocalPath, contentType);
+        return new EmbedAttachment($"{baseName}.{extension}", image.LocalPath, contentType);
     }
 
     private static string MapContentTypeToExtension(string? contentType) =>
@@ -278,16 +278,10 @@ public static class DiscordEmbedFormatter
             _ => "application/octet-stream",
         };
 
-    private static string ResolveAuthorName(string? instanceName)
-    {
-        if (string.IsNullOrWhiteSpace(instanceName))
-            return DefaultInstanceName;
-
-        var trimmed = instanceName.Trim();
-        return trimmed.Length <= MaxAuthorNameLength
-            ? trimmed
-            : string.Concat(trimmed.AsSpan(0, MaxAuthorNameLength - 3), "...");
-    }
+    private static string ResolveAuthorName(string? instanceName) =>
+        string.IsNullOrWhiteSpace(instanceName)
+            ? DefaultInstanceName
+            : TemplateRenderer.Truncate(instanceName.Trim(), MaxAuthorNameLength);
 
     private static NotificationEnvelope BuildEnvelope(
         string title,
@@ -323,14 +317,10 @@ public static class DiscordEmbedFormatter
         if (string.IsNullOrWhiteSpace(value))
             return;
 
-        var trimmed = value.Trim();
-        if (trimmed.Length > MaxFieldValueLength)
-            trimmed = string.Concat(trimmed.AsSpan(0, MaxFieldValueLength - 3), "...");
-
         fields.Add(new DiscordEmbedField
         {
             Name = name,
-            Value = trimmed,
+            Value = TemplateRenderer.Truncate(value.Trim(), MaxFieldValueLength),
             Inline = inline,
         });
     }

@@ -768,7 +768,45 @@ public class TokenMapBuilderTests
         Assert.NotEmpty(embed.Fields!);
 
         var tokensWithUrl = TokenMapBuilder.CreateSampleTokenMap("https://shoko.example.com");
-        Assert.Equal("https://shoko.example.com/webui/series/1/episode/7", tokensWithUrl["embed.url"]);
+        Assert.Equal("https://shoko.example.com/webui/collection/series/1", tokensWithUrl["embed.url"]);
+
+        var tokensWithTrailingMount = TokenMapBuilder.CreateSampleTokenMap("http://10.0.0.32:8111/webui");
+        Assert.Equal("http://10.0.0.32:8111/webui/collection/series/1", tokensWithTrailingMount["embed.url"]);
+
+        var tokensWithSubpathMount = TokenMapBuilder.CreateSampleTokenMap("https://shoko.example.com/shoko/webui/");
+        Assert.Equal("https://shoko.example.com/shoko/webui/collection/series/1", tokensWithSubpathMount["embed.url"]);
+    }
+
+    [Theory]
+    [InlineData("http://10.0.0.32:8111/webui", "http://10.0.0.32:8111/webui/collection/series/42")]
+    [InlineData("http://10.0.0.32:8111/webui/", "http://10.0.0.32:8111/webui/collection/series/42")]
+    [InlineData("https://shoko.example.com/shoko/webui/", "https://shoko.example.com/shoko/webui/collection/series/42")]
+    [InlineData("https://shoko.example.com/custom", "https://shoko.example.com/custom/webui/collection/series/42")]
+    public void BuildForReleaseSaved_WebUiBaseUrlEndingWithMountPath_DoesNotDoubleWebUiSegment(
+        string baseUrl,
+        string expectedUrl)
+    {
+        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
+        {
+            [nameof(IShokoSeries.LocalID)] = 42,
+            [nameof(IShokoSeries.Type)] = AnimeType.TV,
+            [nameof(IShokoSeries.Title)] = "Frieren",
+        });
+        var webUi = CreateWebUiService("/webui", new Dictionary<WebUILinkType, string>
+        {
+            [WebUILinkType.Series] = "/collection/series/{seriesID}",
+        });
+        var builder = new TokenMapBuilder(webUiService: webUi);
+
+        var tokens = builder.BuildForReleaseSaved(
+            new VideoReleaseSavedEventArgs
+            {
+                Video = Stub<IVideo>(new Dictionary<string, object?> { [nameof(IVideo.Series)] = new[] { series } }),
+                ReleaseInfo = Stub<IReleaseInfo>(),
+            },
+            baseUrl);
+
+        Assert.Equal(expectedUrl, tokens["embed.url"]);
     }
 
     [Fact]

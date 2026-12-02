@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Config;
+using Shoko.Abstractions.Config.Services;
+using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.UI.Attributes;
 using Shoko.Abstractions.UI.Enums;
 using ShokoDenDen.Discord;
@@ -13,7 +15,7 @@ namespace ShokoDenDen.Configuration;
 /// </summary>
 [Display(Name = "ShokoDenDen", Description = "Configure Discord Webhook notifications for Shoko Server events.")]
 [Section(DisplaySectionType.FieldSet, DefaultSectionName = "Discord Webhook")]
-public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfiguration
+public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfiguration, IConfigurationWithCustomValidation<ShokoDenDenConfiguration>
 {
     /// <summary>
     /// Discord channel webhook URL used to send notifications.
@@ -47,6 +49,33 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         Name = "Enabled Events",
         Description = "Choose which Shoko Server events trigger Discord notifications.")]
     public EnabledEventsConfiguration EnabledEvents { get; set; } = new();
+
+    /// <inheritdoc />
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Validate(
+        ShokoDenDenConfiguration config,
+        IConfigurationService configurationService,
+        IPluginManager pluginManager)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        var errors = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+
+        if (!string.IsNullOrWhiteSpace(config.DiscordWebhookUrl)
+            && !DiscordWebhookClient.IsValidWebhookUrl(config.DiscordWebhookUrl))
+        {
+            errors[nameof(DiscordWebhookUrl)] =
+                ["The Discord Webhook URL must be a valid HTTPS Discord webhook endpoint."];
+        }
+
+        if (!string.IsNullOrWhiteSpace(config.ShokoWebUiBaseUrl)
+            && !TokenMapBuilder.TryParseBaseUri(config.ShokoWebUiBaseUrl, out _))
+        {
+            errors[nameof(ShokoWebUiBaseUrl)] =
+                ["The Shoko Web UI Base URL must be an absolute HTTP or HTTPS URL."];
+        }
+
+        return errors;
+    }
 
     /// <summary>
     /// Sends a test notification to the currently configured Discord Webhook URL.

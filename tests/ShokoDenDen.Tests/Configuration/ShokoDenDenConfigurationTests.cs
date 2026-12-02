@@ -52,6 +52,52 @@ public class ShokoDenDenConfigurationTests : IDisposable
     }
 
     [Fact]
+    public void Validate_BlankOrValidUrls_ReturnsNoErrors()
+    {
+        var blank = new ShokoDenDenConfiguration();
+        var valid = new ShokoDenDenConfiguration
+        {
+            DiscordWebhookUrl = ValidWebhookUrl,
+            ShokoWebUiBaseUrl = "https://shoko.example.com/webui",
+        };
+
+        Assert.Empty(ShokoDenDenConfiguration.Validate(blank, null!, null!));
+        Assert.Empty(ShokoDenDenConfiguration.Validate(valid, null!, null!));
+    }
+
+    [Theory]
+    [InlineData("http://discord.com/api/webhooks/123/abc")]
+    [InlineData("https://example.com/api/webhooks/123/abc")]
+    [InlineData("not-a-url")]
+    public void Validate_InvalidWebhookUrl_ReturnsFieldError(string invalidWebhookUrl)
+    {
+        var config = new ShokoDenDenConfiguration { DiscordWebhookUrl = invalidWebhookUrl };
+
+        var errors = ShokoDenDenConfiguration.Validate(config, null!, null!);
+
+        Assert.True(errors.ContainsKey(nameof(ShokoDenDenConfiguration.DiscordWebhookUrl)));
+        Assert.False(errors.ContainsKey(nameof(ShokoDenDenConfiguration.ShokoWebUiBaseUrl)));
+    }
+
+    [Theory]
+    [InlineData("shoko.example.com")]
+    [InlineData("ftp://shoko.example.com")]
+    [InlineData("/webui")]
+    public void Validate_InvalidWebUiBaseUrl_ReturnsFieldError(string invalidWebUiUrl)
+    {
+        var config = new ShokoDenDenConfiguration
+        {
+            DiscordWebhookUrl = ValidWebhookUrl,
+            ShokoWebUiBaseUrl = invalidWebUiUrl,
+        };
+
+        var errors = ShokoDenDenConfiguration.Validate(config, null!, null!);
+
+        Assert.True(errors.ContainsKey(nameof(ShokoDenDenConfiguration.ShokoWebUiBaseUrl)));
+        Assert.False(errors.ContainsKey(nameof(ShokoDenDenConfiguration.DiscordWebhookUrl)));
+    }
+
+    [Fact]
     public void Configuration_ImplementsRequiredInterfacesAndUiMetadata()
     {
         var type = typeof(ShokoDenDenConfiguration);
@@ -230,7 +276,7 @@ public class ShokoDenDenConfigurationTests : IDisposable
         Assert.Equal("Episode Matched", embed.GetProperty("description").GetString());
         Assert.Equal(0x3498DB, embed.GetProperty("color").GetInt32());
         Assert.Equal("Living Room Shoko", embed.GetProperty("author").GetProperty("name").GetString());
-        Assert.Equal("https://shoko.example.com/webui/series/1/episode/7", embed.GetProperty("url").GetString());
+        Assert.Equal("https://shoko.example.com/webui/collection/series/1", embed.GetProperty("url").GetString());
         var field = Assert.Single(embed.GetProperty("fields").EnumerateArray());
         Assert.Equal("Rating", field.GetProperty("name").GetString());
         Assert.Equal("9.1", field.GetProperty("value").GetString());

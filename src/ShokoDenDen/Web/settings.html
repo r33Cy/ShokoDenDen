@@ -41,6 +41,11 @@
 
     body.embedded { background: transparent; }
 
+    html.embedded-autoresize,
+    html.embedded-autoresize body {
+      overflow-y: hidden;
+    }
+
     .container {
       max-width: 44rem;
       margin: 0 auto;
@@ -463,6 +468,46 @@
           }
         } catch (_) {
           // Cross-origin or restricted parent access falls back to built-in theme-shoko-gray variables.
+        }
+      }
+
+      function setupIframeAutoResize() {
+        if (window.parent === window) return;
+        try {
+          const frame = window.frameElement;
+          const mainEl = document.querySelector('main.container');
+          if (!frame || !mainEl) return;
+
+          document.documentElement.classList.add('embedded-autoresize');
+
+          let lastHeight = 0;
+          let rafId = 0;
+
+          const syncFrameHeight = () => {
+            rafId = 0;
+            const bodyStyle = window.getComputedStyle(document.body);
+            const paddingTop = parseFloat(bodyStyle.paddingTop) || 0;
+            const paddingBottom = parseFloat(bodyStyle.paddingBottom) || 0;
+            const contentHeight = Math.ceil(mainEl.getBoundingClientRect().height + paddingTop + paddingBottom);
+
+            if (contentHeight > 0 && contentHeight !== lastHeight) {
+              lastHeight = contentHeight;
+              frame.style.height = `${contentHeight}px`;
+            }
+          };
+
+          const scheduleSync = () => {
+            if (rafId) return;
+            rafId = window.requestAnimationFrame(syncFrameHeight);
+          };
+
+          if (typeof ResizeObserver === 'function') {
+            new ResizeObserver(scheduleSync).observe(mainEl);
+          }
+          window.addEventListener('resize', scheduleSync);
+          syncFrameHeight();
+        } catch (_) {
+          // Cross-origin or restricted parent access retains default internal iframe scrolling.
         }
       }
 
@@ -898,6 +943,7 @@
       }
 
       inheritParentTheme();
+      setupIframeAutoResize();
       renderEventToggles();
       wireEvents();
 

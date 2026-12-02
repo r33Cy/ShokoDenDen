@@ -8,12 +8,6 @@ namespace ShokoDenDen.Discord;
 public sealed record DiscordWebhookPayload
 {
     /// <summary>
-    /// Optional plain-text message content.
-    /// </summary>
-    [JsonPropertyName("content")]
-    public string? Content { get; init; }
-
-    /// <summary>
     /// Rich embeds attached to the webhook message.
     /// </summary>
     [JsonPropertyName("embeds")]

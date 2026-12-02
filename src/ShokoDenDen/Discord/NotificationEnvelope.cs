@@ -1,30 +1,12 @@
 namespace ShokoDenDen.Discord;
 
 /// <summary>
-/// Target slot inside a <see cref="DiscordEmbed"/> for a locally attached image.
-/// </summary>
-public enum EmbedAttachmentRole
-{
-    /// <summary>
-    /// Small upper-right thumbnail (<c>thumbnail</c>).
-    /// </summary>
-    Thumbnail,
-
-    /// <summary>
-    /// Large primary embed artwork (<c>image</c>).
-    /// </summary>
-    Image,
-}
-
-/// <summary>
 /// Lightweight descriptor for locally cached Shoko artwork read lazily at delivery time.
 /// </summary>
-/// <param name="Role">Embed slot this attachment populates.</param>
 /// <param name="FileName">Filename referenced by <c>attachment://&lt;FileName&gt;</c> and multipart form headers.</param>
 /// <param name="LocalPath">Absolute path to the cached artwork file on disk.</param>
 /// <param name="ContentType">MIME content type (for example <c>image/jpeg</c> or <c>image/png</c>).</param>
 public sealed record EmbedAttachment(
-    EmbedAttachmentRole Role,
     string FileName,
     string LocalPath,
     string ContentType);

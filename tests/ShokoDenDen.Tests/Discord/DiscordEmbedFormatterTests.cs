@@ -189,14 +189,12 @@ public class DiscordEmbedFormatterTests
             envelope.Attachments,
             poster =>
             {
-                Assert.Equal(EmbedAttachmentRole.Thumbnail, poster.Role);
                 Assert.Equal("poster.png", poster.FileName);
                 Assert.Equal("/cache/series-poster.png", poster.LocalPath);
                 Assert.Equal("image/png", poster.ContentType);
             },
             backdrop =>
             {
-                Assert.Equal(EmbedAttachmentRole.Image, backdrop.Role);
                 Assert.Equal("backdrop.webp", backdrop.FileName);
                 Assert.Equal("/cache/ep-backdrop.webp", backdrop.LocalPath);
                 Assert.Equal("image/webp", backdrop.ContentType);
@@ -240,7 +238,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("attachment://backdrop.jpg", embed.Image?.Url);
 
         var attachment = Assert.Single(envelope.Attachments);
-        Assert.Equal(EmbedAttachmentRole.Image, attachment.Role);
+        Assert.Equal("backdrop.jpg", attachment.FileName);
         Assert.Equal("/cache/series-backdrop.jpg", attachment.LocalPath);
     }
 
