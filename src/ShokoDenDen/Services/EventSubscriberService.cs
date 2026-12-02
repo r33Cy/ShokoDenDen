@@ -144,14 +144,14 @@ public sealed class EventSubscriberService : BackgroundService
             nameof(IVideoService.VideoFileDetected),
             e,
             c => c.VideoFileDetected,
-            DiscordEmbedFormatter.FormatVideoFileDetected);
+            args => DiscordEmbedFormatter.FormatVideoFileDetected(args).Payload);
 
     private void OnVideoFileHashed(object? sender, VideoFileHashedEventArgs e) =>
         TryEnqueue(
             nameof(IVideoService.VideoFileHashed),
             e,
             c => c.VideoFileHashed,
-            DiscordEmbedFormatter.FormatVideoFileHashed,
+            args => DiscordEmbedFormatter.FormatVideoFileHashed(args).Payload,
             args => !args.SkipEvents && args.IsNewFile);
 
     private void OnVideoFileRelocated(object? sender, VideoFileRelocatedEventArgs e) =>
@@ -159,14 +159,14 @@ public sealed class EventSubscriberService : BackgroundService
             nameof(IVideoService.VideoFileRelocated),
             e,
             c => c.VideoFileRelocated,
-            DiscordEmbedFormatter.FormatVideoFileRelocated);
+            args => DiscordEmbedFormatter.FormatVideoFileRelocated(args).Payload);
 
     private void OnVideoFileDeleted(object? sender, VideoFileEventArgs e) =>
         TryEnqueue(
             nameof(IVideoService.VideoFileDeleted),
             e,
             c => c.VideoFileDeleted,
-            DiscordEmbedFormatter.FormatVideoFileDeleted);
+            args => DiscordEmbedFormatter.FormatVideoFileDeleted(args).Payload);
 
     private void OnSeriesAdded(object? sender, SeriesInfoUpdatedEventArgs e) =>
         TryEnqueue(
