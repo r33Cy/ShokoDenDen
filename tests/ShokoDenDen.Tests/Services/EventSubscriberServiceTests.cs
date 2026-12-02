@@ -11,6 +11,7 @@ using Shoko.Abstractions.FileSystem.Services;
 using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Events;
+using Shoko.Abstractions.Metadata.Image;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.Video;
@@ -21,17 +22,28 @@ using Shoko.Abstractions.Video.Services;
 using ShokoDenDen.Configuration;
 using ShokoDenDen.Discord;
 using ShokoDenDen.Services;
+using ShokoDenDen.Templates;
 
 namespace ShokoDenDen.Tests.Services;
 
-public class EventSubscriberServiceTests
+public class EventSubscriberServiceTests : IDisposable
 {
     private const string ValidWebhookUrl = "https://discord.com/api/webhooks/123456789012345678/secret-token-value";
+    private readonly List<string> _tempDirs = [];
+
+    public void Dispose()
+    {
+        foreach (var dir in _tempDirs)
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
 
     [Fact]
     public async Task MonitoredEvents_WhenAllEnabled_AreFormattedAndDeliveredSequentially()
     {
-        var (videoProxy, releaseProxy, metadataProxy, httpHandler, _, service) =
+        var (videoProxy, releaseProxy, metadataProxy, httpHandler, _, _, service) =
             CreateHarness(() => AllEventsEnabledConfig());
         await service.StartAsync(CancellationToken.None);
 
@@ -64,14 +76,14 @@ public class EventSubscriberServiceTests
             Assert.Equal(
                 [
                     "Episode Matched",
-                    "Mapping Failed",
+                    "Manual interaction needed",
                     "Video File Detected",
                     "Video File Hashed",
                     "Video File Relocated",
                     "Video File Deleted",
                     "Series Added",
                 ],
-                httpHandler.DeliveredTitles);
+                httpHandler.DeliveredLabels);
         }
         finally
         {
@@ -84,7 +96,7 @@ public class EventSubscriberServiceTests
     public async Task EventFiltering_UsesPointOfUseConfigurationAndSkipsDisabledEvents()
     {
         var config = new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl };
-        var (videoProxy, releaseProxy, metadataProxy, httpHandler, _, service) =
+        var (videoProxy, releaseProxy, metadataProxy, httpHandler, _, _, service) =
             CreateHarness(() => config);
         await service.StartAsync(CancellationToken.None);
 
@@ -114,7 +126,7 @@ public class EventSubscriberServiceTests
             });
 
             await httpHandler.WaitForRequestCountAsync(1);
-            Assert.Equal(["Episode Matched"], httpHandler.DeliveredTitles);
+            Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
 
             // Toggle SeriesAdded at runtime; point-of-use Load() must pick it up immediately.
             config.EnabledEvents.SeriesAdded = true;
@@ -122,7 +134,7 @@ public class EventSubscriberServiceTests
                 Stub<IShokoSeries>(), UpdateReason.Added));
 
             await httpHandler.WaitForRequestCountAsync(2);
-            Assert.Equal(["Episode Matched", "Series Added"], httpHandler.DeliveredTitles);
+            Assert.Equal(["Episode Matched", "Series Added"], httpHandler.DeliveredLabels);
         }
         finally
         {
@@ -134,7 +146,7 @@ public class EventSubscriberServiceTests
     [Fact]
     public async Task VideoFileHashed_WithSkipEventsOrNotNewFile_IsIgnored()
     {
-        var (videoProxy, releaseProxy, _, httpHandler, _, service) =
+        var (videoProxy, releaseProxy, _, httpHandler, _, _, service) =
             CreateHarness(() => AllEventsEnabledConfig());
         await service.StartAsync(CancellationToken.None);
 
@@ -157,7 +169,7 @@ public class EventSubscriberServiceTests
 
             await httpHandler.WaitForRequestCountAsync(1);
 
-            Assert.Equal(["Episode Matched"], httpHandler.DeliveredTitles);
+            Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
         }
         finally
         {
@@ -169,7 +181,7 @@ public class EventSubscriberServiceTests
     [Fact]
     public async Task SearchCompleted_WhenSuccessfulOrCancelled_IsIgnored()
     {
-        var (_, releaseProxy, _, httpHandler, _, service) =
+        var (_, releaseProxy, _, httpHandler, _, _, service) =
             CreateHarness(() => AllEventsEnabledConfig());
         await service.StartAsync(CancellationToken.None);
 
@@ -190,7 +202,7 @@ public class EventSubscriberServiceTests
 
             await httpHandler.WaitForRequestCountAsync(1);
 
-            Assert.Equal(["Episode Matched"], httpHandler.DeliveredTitles);
+            Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
         }
         finally
         {
@@ -202,7 +214,7 @@ public class EventSubscriberServiceTests
     [Fact]
     public async Task SeriesAdded_ForNonShokoSeries_IsIgnored()
     {
-        var (_, releaseProxy, metadataProxy, httpHandler, _, service) =
+        var (_, releaseProxy, metadataProxy, httpHandler, _, _, service) =
             CreateHarness(() => AllEventsEnabledConfig());
         await service.StartAsync(CancellationToken.None);
 
@@ -219,7 +231,7 @@ public class EventSubscriberServiceTests
 
             await httpHandler.WaitForRequestCountAsync(1);
 
-            Assert.Equal(["Episode Matched"], httpHandler.DeliveredTitles);
+            Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
         }
         finally
         {
@@ -231,7 +243,7 @@ public class EventSubscriberServiceTests
     [Fact]
     public async Task Enqueue_WhenChannelIsFull_LogsDropWarning()
     {
-        var (_, releaseProxy, _, httpHandler, logger, service) =
+        var (_, releaseProxy, _, httpHandler, logger, _, service) =
             CreateHarness(() => AllEventsEnabledConfig());
         using var pauseGate = new ManualResetEventSlim(false);
         using var workerEnteredGate = new ManualResetEventSlim(false);
@@ -269,7 +281,7 @@ public class EventSubscriberServiceTests
     [Fact]
     public async Task HandlerException_IsCaughtLoggedAndDoesNotPropagate()
     {
-        var (_, releaseProxy, _, _, logger, service) =
+        var (_, releaseProxy, _, _, logger, _, service) =
             CreateHarness(() => AllEventsEnabledConfig());
         await service.StartAsync(CancellationToken.None);
 
@@ -292,7 +304,7 @@ public class EventSubscriberServiceTests
     public async Task UnconfiguredWebhookUrl_SkipsQueueingAndResumesWhenUrlIsSet()
     {
         var config = new ShokoDenDenConfiguration { DiscordWebhookUrl = null };
-        var (_, releaseProxy, _, httpHandler, logger, service) =
+        var (_, releaseProxy, _, httpHandler, logger, _, service) =
             CreateHarness(() => config);
         await service.StartAsync(CancellationToken.None);
 
@@ -308,7 +320,7 @@ public class EventSubscriberServiceTests
             for (var i = 0; i < 260; i++)
                 releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
 
-            Assert.Empty(httpHandler.DeliveredTitles);
+            Assert.Empty(httpHandler.DeliveredLabels);
             Assert.DoesNotContain(logger.Entries, e =>
                 e.Level == LogLevel.Warning &&
                 e.Message.Contains("Notification channel is full", StringComparison.Ordinal));
@@ -317,7 +329,7 @@ public class EventSubscriberServiceTests
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
 
             await httpHandler.WaitForRequestCountAsync(1);
-            Assert.Equal(["Episode Matched"], httpHandler.DeliveredTitles);
+            Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
         }
         finally
         {
@@ -329,7 +341,7 @@ public class EventSubscriberServiceTests
     [Fact]
     public async Task DeliveryException_IsLoggedAndConsumerLoopContinues()
     {
-        var (_, releaseProxy, _, httpHandler, logger, service) =
+        var (_, releaseProxy, _, httpHandler, logger, _, service) =
             CreateHarness(() => AllEventsEnabledConfig());
         httpHandler.ThrowOnFirstRequest(new InvalidOperationException("Simulated transport failure"));
         await service.StartAsync(CancellationToken.None);
@@ -347,7 +359,7 @@ public class EventSubscriberServiceTests
 
             await httpHandler.WaitForRequestCountAsync(1);
 
-            Assert.Equal(["Episode Matched"], httpHandler.DeliveredTitles);
+            Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
             Assert.Contains(logger.Entries, e =>
                 e.Level == LogLevel.Error &&
                 e.Exception is InvalidOperationException);
@@ -362,7 +374,7 @@ public class EventSubscriberServiceTests
     [Fact]
     public async Task StopAsync_DetachesAllHandlersAndExitsCleanly()
     {
-        var (videoProxy, releaseProxy, metadataProxy, httpHandler, _, service) =
+        var (videoProxy, releaseProxy, metadataProxy, httpHandler, _, _, service) =
             CreateHarness(() => AllEventsEnabledConfig());
         await service.StartAsync(CancellationToken.None);
 
@@ -392,10 +404,194 @@ public class EventSubscriberServiceTests
                 ReleaseInfo = Stub<IReleaseInfo>(),
             });
 
-            Assert.Empty(httpHandler.DeliveredTitles);
+            Assert.Empty(httpHandler.DeliveredLabels);
         }
         finally
         {
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task StartAsync_DoesNotSeedTemplatesFileBeforeFirstEvent()
+    {
+        var (_, _, _, _, _, templateProvider, service) = CreateHarness(() => AllEventsEnabledConfig());
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            Assert.False(File.Exists(templateProvider.TemplatesFilePath));
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task RichEvents_DeliverTemplatedEmbedsWithMultipartArtwork()
+    {
+        var config = AllEventsEnabledConfig();
+        config.InstanceName = "Media Node";
+
+        var (_, releaseProxy, metadataProxy, httpHandler, _, templateProvider, service) = CreateHarness(() => config);
+        var artworkDir = Path.GetDirectoryName(templateProvider.TemplatesFilePath)!;
+        Directory.CreateDirectory(artworkDir);
+        var posterPath = Path.Combine(artworkDir, "poster.jpg");
+        var episodeBackdropPath = Path.Combine(artworkDir, "ep-backdrop.png");
+        var movieBackdropPath = Path.Combine(artworkDir, "movie-backdrop.jpg");
+        File.WriteAllBytes(posterPath, [0xFF, 0xD8, 0xFF, 0xD9]);
+        File.WriteAllBytes(episodeBackdropPath, [0x89, 0x50, 0x4E, 0x47]);
+        File.WriteAllBytes(movieBackdropPath, [0xFF, 0xD8, 0xFF, 0xD9]);
+
+        var poster = StubWith<IImage>(new Dictionary<string, object?>
+        {
+            [nameof(IImage.LocalPath)] = posterPath,
+            [nameof(IImage.ContentType)] = "image/jpeg",
+            [nameof(IImage.IsAvailable)] = true,
+        });
+        var epBackdrop = StubWith<IImage>(new Dictionary<string, object?>
+        {
+            [nameof(IImage.LocalPath)] = episodeBackdropPath,
+            [nameof(IImage.ContentType)] = "image/png",
+            [nameof(IImage.IsAvailable)] = true,
+        });
+        var movieBackdrop = StubWith<IImage>(new Dictionary<string, object?>
+        {
+            [nameof(IImage.LocalPath)] = movieBackdropPath,
+            [nameof(IImage.ContentType)] = "image/jpeg",
+            [nameof(IImage.IsAvailable)] = true,
+        });
+
+        var tvSeries = StubWith<IShokoSeries>(new Dictionary<string, object?>
+        {
+            [nameof(IShokoSeries.Title)] = "Frieren",
+            [nameof(IShokoSeries.Type)] = AnimeType.TV,
+            [nameof(IShokoSeries.PrimaryImage)] = poster,
+            [nameof(IShokoSeries.BackdropImage)] = movieBackdrop,
+        });
+        var episode = StubWith<IShokoEpisode>(new Dictionary<string, object?>
+        {
+            [nameof(IShokoEpisode.Type)] = EpisodeType.Episode,
+            [nameof(IShokoEpisode.EpisodeNumber)] = 7,
+            [nameof(IShokoEpisode.Title)] = "Like a Fairy Tale",
+            [nameof(IShokoEpisode.BackdropImage)] = epBackdrop,
+        });
+        var tvVideo = StubWith<IVideo>(new Dictionary<string, object?>
+        {
+            [nameof(IVideo.Series)] = new IShokoSeries[] { tvSeries },
+            [nameof(IVideo.Episodes)] = new IShokoEpisode[] { episode },
+            [nameof(IVideo.EarliestKnownName)] = "frieren-07.mkv",
+        });
+
+        var movieSeries = StubWith<IShokoSeries>(new Dictionary<string, object?>
+        {
+            [nameof(IShokoSeries.Title)] = "Suzume",
+            [nameof(IShokoSeries.Type)] = AnimeType.Movie,
+            [nameof(IShokoSeries.AirDate)] = new PartialDateOnly(2022, 11, 11),
+            [nameof(IShokoSeries.PrimaryImage)] = poster,
+            [nameof(IShokoSeries.BackdropImage)] = movieBackdrop,
+        });
+        var movieVideo = StubWith<IVideo>(new Dictionary<string, object?>
+        {
+            [nameof(IVideo.Series)] = new IShokoSeries[] { movieSeries },
+            [nameof(IVideo.EarliestKnownName)] = "suzume.mkv",
+        });
+
+        var failedVideo = StubWith<IVideo>(new Dictionary<string, object?>
+        {
+            [nameof(IVideo.EarliestKnownName)] = "unknown-release.mkv",
+        });
+
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = tvVideo,
+                ReleaseInfo = Stub<IReleaseInfo>(),
+            });
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = movieVideo,
+                ReleaseInfo = Stub<IReleaseInfo>(),
+            });
+            metadataProxy.Raise(nameof(IMetadataService.SeriesAdded), new SeriesInfoUpdatedEventArgs(
+                tvSeries, UpdateReason.Added));
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                failedVideo, isSuccessful: false, isCancelled: false));
+
+            await httpHandler.WaitForRequestCountAsync(4);
+
+            var deliveries = httpHandler.Deliveries;
+            Assert.Equal(4, deliveries.Count);
+
+            Assert.Equal("Frieren - Episode 7 - Like a Fairy Tale", deliveries[0].Title);
+            Assert.Equal("Episode Matched", deliveries[0].Description);
+            Assert.Equal(0x57F287, deliveries[0].Color);
+            Assert.Equal("Media Node", deliveries[0].AuthorName);
+            Assert.Equal("attachment://poster.jpg", deliveries[0].ThumbnailUrl);
+            Assert.Equal("attachment://backdrop.png", deliveries[0].ImageUrl);
+            Assert.Equal(["poster.jpg", "backdrop.png"], deliveries[0].AttachmentFileNames);
+
+            Assert.Equal("Suzume (2022)", deliveries[1].Title);
+            Assert.Equal("Movie Matched", deliveries[1].Description);
+            Assert.Equal(0x57F287, deliveries[1].Color);
+            Assert.Equal(["poster.jpg", "backdrop.jpg"], deliveries[1].AttachmentFileNames);
+
+            Assert.Equal("Frieren", deliveries[2].Title);
+            Assert.Equal("Series Added", deliveries[2].Description);
+            Assert.Equal(0x57F287, deliveries[2].Color);
+            Assert.Equal(["poster.jpg", "backdrop.jpg"], deliveries[2].AttachmentFileNames);
+
+            Assert.Equal("unknown-release.mkv", deliveries[3].Title);
+            Assert.Equal("Manual interaction needed", deliveries[3].Description);
+            Assert.Equal(0xE67E22, deliveries[3].Color);
+            Assert.Empty(deliveries[3].AttachmentFileNames);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task TemplatesFileEdit_IsReflectedOnNextEvent()
+    {
+        var (_, releaseProxy, _, httpHandler, _, templateProvider, service) =
+            CreateHarness(() => AllEventsEnabledConfig());
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var args = new VideoReleaseSavedEventArgs
+            {
+                Video = Stub<IVideo>(),
+                ReleaseInfo = Stub<IReleaseInfo>(),
+            };
+
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
+            await httpHandler.WaitForRequestCountAsync(1);
+            Assert.Equal("Episode Matched", httpHandler.Deliveries[0].Description);
+
+            File.WriteAllText(
+                templateProvider.TemplatesFilePath,
+                """{"EpisodeMatched":{"Title":"Custom: {file.name}","Description":"Live Reloaded","Color":"#123456"}}""");
+            File.SetLastWriteTimeUtc(templateProvider.TemplatesFilePath, DateTime.UtcNow.AddSeconds(2));
+
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
+            await httpHandler.WaitForRequestCountAsync(2);
+
+            Assert.Equal("Custom: /media/test.mkv", httpHandler.Deliveries[1].Title);
+            Assert.Equal("Live Reloaded", httpHandler.Deliveries[1].Description);
+            Assert.Equal(0x123456, httpHandler.Deliveries[1].Color);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
             service.Dispose();
         }
     }
@@ -415,12 +611,13 @@ public class EventSubscriberServiceTests
         },
     };
 
-    private static (
+    private (
         EventRaisingProxy<IVideoService> VideoProxy,
         EventRaisingProxy<IVideoReleaseService> ReleaseProxy,
         EventRaisingProxy<IMetadataService> MetadataProxy,
         RecordingHttpMessageHandler HttpHandler,
         CapturingLogger<EventSubscriberService> Logger,
+        NotificationTemplateProvider TemplateProvider,
         EventSubscriberService Service) CreateHarness(Func<ShokoDenDenConfiguration> getConfig)
     {
         var (videoProxy, videoService) = CreateEventProxy<IVideoService>();
@@ -430,6 +627,13 @@ public class EventSubscriberServiceTests
         var configService = DispatchProxy.Create<IConfigurationService, ConfigServiceProxy>();
         ((ConfigServiceProxy)(object)configService).GetConfig = getConfig;
         var configProvider = new ConfigurationProvider<ShokoDenDenConfiguration>(configService);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"shokodenden-service-tests-{Guid.NewGuid():N}");
+        _tempDirs.Add(tempDir);
+        var templateProvider = new NotificationTemplateProvider(
+            Path.Combine(tempDir, "templates.json"),
+            new CapturingLogger<NotificationTemplateProvider>());
+        var tokenMapBuilder = new TokenMapBuilder(metadataService);
 
         var httpHandler = new RecordingHttpMessageHandler();
         var webhookClient = new DiscordWebhookClient(
@@ -443,10 +647,12 @@ public class EventSubscriberServiceTests
             releaseService,
             metadataService,
             configProvider,
+            templateProvider,
+            tokenMapBuilder,
             webhookClient,
             logger);
 
-        return (videoProxy, releaseProxy, metadataProxy, httpHandler, logger, service);
+        return (videoProxy, releaseProxy, metadataProxy, httpHandler, logger, templateProvider, service);
     }
 
     private static VideoFileHashedEventArgs CreateHashedArgs(
@@ -490,18 +696,42 @@ public class EventSubscriberServiceTests
         return ((EventRaisingProxy<T>)(object)instance, instance);
     }
 
-    private static T Stub<T>() where T : class => DispatchProxy.Create<T, MinimalStubProxy>();
+    private static T Stub<T>() where T : class
+    {
+        var instance = DispatchProxy.Create<T, PropertyBagProxy>();
+        ((PropertyBagProxy)(object)instance).DefaultStringValue = "/media/test.mkv";
+        return instance;
+    }
+
+    private static T StubWith<T>(IReadOnlyDictionary<string, object?> properties) where T : class
+    {
+        var instance = DispatchProxy.Create<T, PropertyBagProxy>();
+        ((PropertyBagProxy)(object)instance).Properties = properties;
+        return instance;
+    }
+
+    private sealed record RecordedDelivery(
+        string Title,
+        string? Description,
+        int? Color,
+        string? AuthorName,
+        string? ThumbnailUrl,
+        string? ImageUrl,
+        IReadOnlyList<string> AttachmentFileNames);
 
     private sealed class RecordingHttpMessageHandler : HttpMessageHandler
     {
-        private readonly ConcurrentQueue<string> _titles = new();
+        private readonly ConcurrentQueue<RecordedDelivery> _deliveries = new();
         private readonly SemaphoreSlim _deliveredSignal = new(0);
         private ManualResetEventSlim? _enteredGate;
         private ManualResetEventSlim? _pauseGate;
         private int _blockedOnce;
         private Exception? _firstRequestException;
 
-        public IReadOnlyList<string> DeliveredTitles => _titles.ToArray();
+        public IReadOnlyList<RecordedDelivery> Deliveries => _deliveries.ToArray();
+
+        public IReadOnlyList<string> DeliveredLabels =>
+            _deliveries.Select(d => d.Description ?? d.Title).ToArray();
 
         public void BlockFirstRequestOn(ManualResetEventSlim enteredGate, ManualResetEventSlim pauseGate)
         {
@@ -514,7 +744,7 @@ public class EventSubscriberServiceTests
         public async Task WaitForRequestCountAsync(int totalExpectedCount, int timeoutMs = 5000)
         {
             using var cts = new CancellationTokenSource(timeoutMs);
-            while (_titles.Count < totalExpectedCount)
+            while (_deliveries.Count < totalExpectedCount)
                 await _deliveredSignal.WaitAsync(cts.Token);
         }
 
@@ -534,11 +764,56 @@ public class EventSubscriberServiceTests
 
             if (request.Content is not null)
             {
-                var body = await request.Content.ReadAsStringAsync(cancellationToken);
-                using var doc = JsonDocument.Parse(body);
-                var title = doc.RootElement.GetProperty("embeds")[0].GetProperty("title").GetString() ?? "";
-                _titles.Enqueue(title);
-                _deliveredSignal.Release();
+                string? jsonBody = null;
+                var attachmentFileNames = new List<string>();
+
+                if (request.Content is MultipartContent multipart)
+                {
+                    foreach (var part in multipart)
+                    {
+                        var partName = part.Headers.ContentDisposition?.Name?.Trim('"');
+                        if (string.Equals(partName, "payload_json", StringComparison.Ordinal))
+                        {
+                            jsonBody = await part.ReadAsStringAsync(cancellationToken);
+                        }
+                        else if (part.Headers.ContentDisposition?.FileName?.Trim('"') is { Length: > 0 } fileName)
+                        {
+                            attachmentFileNames.Add(fileName);
+                        }
+                    }
+                }
+                else
+                {
+                    jsonBody = await request.Content.ReadAsStringAsync(cancellationToken);
+                }
+
+                if (jsonBody is not null)
+                {
+                    using var doc = JsonDocument.Parse(jsonBody);
+                    var embed = doc.RootElement.GetProperty("embeds")[0];
+                    var title = embed.TryGetProperty("title", out var titleProp) ? titleProp.GetString() ?? "" : "";
+                    var description = embed.TryGetProperty("description", out var descProp) ? descProp.GetString() : null;
+                    int? color = embed.TryGetProperty("color", out var colorProp) ? colorProp.GetInt32() : null;
+                    var authorName = embed.TryGetProperty("author", out var authorProp) && authorProp.TryGetProperty("name", out var authorNameProp)
+                        ? authorNameProp.GetString()
+                        : null;
+                    var thumbnailUrl = embed.TryGetProperty("thumbnail", out var thumbProp) && thumbProp.TryGetProperty("url", out var thumbUrlProp)
+                        ? thumbUrlProp.GetString()
+                        : null;
+                    var imageUrl = embed.TryGetProperty("image", out var imgProp) && imgProp.TryGetProperty("url", out var imgUrlProp)
+                        ? imgUrlProp.GetString()
+                        : null;
+
+                    _deliveries.Enqueue(new RecordedDelivery(
+                        title,
+                        description,
+                        color,
+                        authorName,
+                        thumbnailUrl,
+                        imageUrl,
+                        attachmentFileNames));
+                    _deliveredSignal.Release();
+                }
             }
 
             return new HttpResponseMessage(HttpStatusCode.NoContent);
@@ -596,15 +871,25 @@ public class EventSubscriberServiceTests
         }
     }
 
-    private class MinimalStubProxy : DispatchProxy
+    private class PropertyBagProxy : DispatchProxy
     {
+        public IReadOnlyDictionary<string, object?>? Properties { get; set; }
+        public string? DefaultStringValue { get; set; }
+
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             if (targetMethod is null)
                 return null;
 
-            if (targetMethod.ReturnType == typeof(string))
-                return "/media/test.mkv";
+            if (Properties is not null && targetMethod.Name.StartsWith("get_", StringComparison.Ordinal))
+            {
+                var propertyName = targetMethod.Name["get_".Length..];
+                if (Properties.TryGetValue(propertyName, out var value))
+                    return value;
+            }
+
+            if (DefaultStringValue is not null && targetMethod.ReturnType == typeof(string))
+                return DefaultStringValue;
 
             if (targetMethod.ReturnType.IsGenericType &&
                 targetMethod.ReturnType.GetGenericTypeDefinition() == typeof(IReadOnlyList<>))

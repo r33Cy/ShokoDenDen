@@ -63,43 +63,6 @@ public static class DiscordEmbedFormatter
         return RenderTemplatedEnvelope(template, tokens, instanceName, ColorGreen, posterImage, backdropImage);
     }
 
-    // shortcut: legacy MVP overload kept until Issue 05/06 migrates callers
-    /// <summary>
-    /// Formats a <see cref="Shoko.Abstractions.Video.Services.IVideoReleaseService.ReleaseSaved"/> event.
-    /// </summary>
-    /// <param name="e">Release saved event arguments.</param>
-    /// <returns>Formatted Discord webhook payload.</returns>
-    public static DiscordWebhookPayload FormatReleaseSaved(VideoReleaseSavedEventArgs e)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-
-        var fields = new List<DiscordEmbedField>();
-        var seriesTitle = e.Video?.Series?.FirstOrDefault()?.Title;
-        AddFieldIfNotEmpty(fields, "Series", seriesTitle);
-
-        var episode = e.Video?.Episodes?.FirstOrDefault();
-        if (episode is not null)
-        {
-            var prefix = episode.Type == EpisodeType.Episode
-                ? $"Episode {episode.EpisodeNumber}"
-                : $"{episode.Type} {episode.EpisodeNumber}";
-            var episodeText = string.IsNullOrWhiteSpace(episode.Title)
-                ? prefix
-                : $"{prefix} - {episode.Title}";
-            AddFieldIfNotEmpty(fields, "Episode", episodeText);
-        }
-
-        var group = e.ReleaseInfo?.Group;
-        var groupName = FirstNonEmpty(group?.Name, group?.ShortName);
-        AddFieldIfNotEmpty(fields, "Group", groupName, inline: true);
-        AddFieldIfNotEmpty(fields, "Provider", e.ReleaseInfo?.ProviderName, inline: true);
-
-        var fileName = FirstNonEmpty(e.ReleaseInfo?.OriginalFilename, ResolveFileName(null, e.Video));
-        AddFieldIfNotEmpty(fields, "File", fileName);
-
-        return BuildPayload("Episode Matched", ColorGreen, fields: fields);
-    }
-
     /// <summary>
     /// Formats a failed <see cref="Shoko.Abstractions.Video.Services.IVideoReleaseService.SearchCompleted"/> event
     /// using the <see cref="NotificationTemplateSet.ManualInteractionNeeded"/> template.
@@ -121,24 +84,6 @@ public static class DiscordEmbedFormatter
         ArgumentNullException.ThrowIfNull(templates.ManualInteractionNeeded);
 
         return RenderTemplatedEnvelope(templates.ManualInteractionNeeded, tokens, instanceName, ColorOrange);
-    }
-
-    // shortcut: legacy MVP overload kept until Issue 05/06 migrates callers
-    /// <summary>
-    /// Formats a failed <see cref="Shoko.Abstractions.Video.Services.IVideoReleaseService.SearchCompleted"/> event.
-    /// </summary>
-    /// <param name="e">Release search completed event arguments.</param>
-    /// <returns>Formatted Discord webhook payload.</returns>
-    public static DiscordWebhookPayload FormatMappingFailed(VideoReleaseSearchCompletedEventArgs e)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-
-        var fields = new List<DiscordEmbedField>();
-        var file = FirstNonEmpty(ResolveFileName(null, e.Video), e.Video?.ED2K) ?? "Unknown";
-        AddFieldIfNotEmpty(fields, "File", file);
-        AddFieldIfNotEmpty(fields, "Error", e.Exception?.Message);
-
-        return BuildPayload("Mapping Failed", ColorRed, fields: fields);
     }
 
     /// <summary>
@@ -240,24 +185,6 @@ public static class DiscordEmbedFormatter
         var posterImage = template.ShowPoster ? e.SeriesInfo?.PrimaryImage : null;
         var backdropImage = template.ShowBackdrop ? e.SeriesInfo?.BackdropImage : null;
         return RenderTemplatedEnvelope(template, tokens, instanceName, ColorGreen, posterImage, backdropImage);
-    }
-
-    // shortcut: legacy MVP overload kept until Issue 05/06 migrates callers
-    /// <summary>
-    /// Formats a <see cref="Shoko.Abstractions.Metadata.Services.IMetadataService.SeriesAdded"/> event.
-    /// </summary>
-    /// <param name="e">Series info updated event arguments.</param>
-    /// <returns>Formatted Discord webhook payload.</returns>
-    public static DiscordWebhookPayload FormatSeriesAdded(SeriesInfoUpdatedEventArgs e)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-
-        var fields = new List<DiscordEmbedField>();
-        AddFieldIfNotEmpty(fields, "Series", FirstNonEmpty(e.SeriesInfo?.Title) ?? "Unknown");
-        if (e.SeriesInfo is not null)
-            AddFieldIfNotEmpty(fields, "Type", e.SeriesInfo.Type.ToString(), inline: true);
-
-        return BuildPayload("Series Added", ColorGreen, fields: fields);
     }
 
     /// <summary>
@@ -389,13 +316,6 @@ public static class DiscordEmbedFormatter
 
         return new NotificationEnvelope(payload);
     }
-
-    private static DiscordWebhookPayload BuildPayload(
-        string title,
-        int color,
-        string? description = null,
-        IReadOnlyList<DiscordEmbedField>? fields = null) =>
-        BuildEnvelope(title, color, description: description, fields: fields).Payload;
 
     private static void AddFieldIfNotEmpty(
         List<DiscordEmbedField> fields,

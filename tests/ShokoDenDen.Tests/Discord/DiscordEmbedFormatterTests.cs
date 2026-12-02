@@ -18,138 +18,6 @@ namespace ShokoDenDen.Tests.Discord;
 public class DiscordEmbedFormatterTests
 {
     [Fact]
-    public void FormatReleaseSaved_WithFullMetadata_ReturnsGreenEpisodeMatchedEmbed()
-    {
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.Title)] = "Frieren: Beyond Journey's End",
-        });
-        var episode = Stub<IShokoEpisode>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoEpisode.Type)] = EpisodeType.Episode,
-            [nameof(IShokoEpisode.EpisodeNumber)] = 1,
-            [nameof(IShokoEpisode.Title)] = "The Journey's End",
-        });
-        var video = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.Series)] = new IShokoSeries[] { series },
-            [nameof(IVideo.Episodes)] = new IShokoEpisode[] { episode },
-            [nameof(IVideo.EarliestKnownName)] = "fallback-name.mkv",
-        });
-        var group = Stub<IReleaseGroup>(new Dictionary<string, object?>
-        {
-            [nameof(IReleaseGroup.Name)] = "SubsPlease",
-            [nameof(IReleaseGroup.ShortName)] = "SP",
-        });
-        var releaseInfo = Stub<IReleaseInfo>(new Dictionary<string, object?>
-        {
-            [nameof(IReleaseInfo.Group)] = group,
-            [nameof(IReleaseInfo.ProviderName)] = "AniDB",
-            [nameof(IReleaseInfo.OriginalFilename)] = "[SubsPlease] Frieren - 01 (1080p).mkv",
-        });
-
-        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
-        var payload = DiscordEmbedFormatter.FormatReleaseSaved(new VideoReleaseSavedEventArgs
-        {
-            Video = video,
-            ReleaseInfo = releaseInfo,
-        });
-        var after = DateTimeOffset.UtcNow.AddSeconds(1);
-
-        var embed = Assert.Single(payload.Embeds!);
-        Assert.Equal("Episode Matched", embed.Title);
-        Assert.Equal(0x57F287, embed.Color);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
-        Assert.NotNull(embed.Timestamp);
-        Assert.InRange(embed.Timestamp!.Value, before, after);
-
-        AssertField(embed, "Series", "Frieren: Beyond Journey's End");
-        AssertField(embed, "Episode", "Episode 1 - The Journey's End");
-        AssertField(embed, "Group", "SubsPlease");
-        AssertField(embed, "Provider", "AniDB");
-        AssertField(embed, "File", "[SubsPlease] Frieren - 01 (1080p).mkv");
-    }
-
-    [Fact]
-    public void FormatReleaseSaved_WithSparseMetadataAndSpecialEpisode_OmitsEmptyFieldsAndUsesFallbacks()
-    {
-        var episode = Stub<IShokoEpisode>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoEpisode.Type)] = EpisodeType.Special,
-            [nameof(IShokoEpisode.EpisodeNumber)] = 2,
-            [nameof(IShokoEpisode.Title)] = "",
-        });
-        var video = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.Episodes)] = new IShokoEpisode[] { episode },
-            [nameof(IVideo.EarliestKnownName)] = "special-02.mkv",
-        });
-        var group = Stub<IReleaseGroup>(new Dictionary<string, object?>
-        {
-            [nameof(IReleaseGroup.Name)] = "",
-            [nameof(IReleaseGroup.ShortName)] = "SP",
-        });
-        var releaseInfo = Stub<IReleaseInfo>(new Dictionary<string, object?>
-        {
-            [nameof(IReleaseInfo.Group)] = group,
-            [nameof(IReleaseInfo.ProviderName)] = "",
-        });
-
-        var payload = DiscordEmbedFormatter.FormatReleaseSaved(new VideoReleaseSavedEventArgs
-        {
-            Video = video,
-            ReleaseInfo = releaseInfo,
-        });
-
-        var embed = Assert.Single(payload.Embeds!);
-        Assert.DoesNotContain(embed.Fields!, f => f.Name == "Series" || f.Name == "Provider");
-        AssertField(embed, "Episode", "Special 2");
-        AssertField(embed, "Group", "SP", expectedInline: true);
-        AssertField(embed, "File", "special-02.mkv");
-    }
-
-    [Fact]
-    public void FormatMappingFailed_WithException_ReturnsRedEmbedWithTruncatedError()
-    {
-        var video = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.EarliestKnownName)] = "unmatched-file.mkv",
-            [nameof(IVideo.ED2K)] = "ABCDEF1234",
-        });
-        var longError = new string('x', 1200);
-        var args = CreateSearchCompletedArgs(video, new InvalidOperationException(longError));
-
-        var payload = DiscordEmbedFormatter.FormatMappingFailed(args);
-
-        var embed = Assert.Single(payload.Embeds!);
-        Assert.Equal("Mapping Failed", embed.Title);
-        Assert.Equal(0xED4245, embed.Color);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
-        AssertField(embed, "File", "unmatched-file.mkv");
-
-        var errorField = Assert.Single(embed.Fields!, f => f.Name == "Error");
-        Assert.Equal(1024, errorField.Value.Length);
-        Assert.EndsWith("...", errorField.Value, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void FormatMappingFailed_WithoutExceptionAndFilename_FallsBackToEd2kAndOmitsError()
-    {
-        var video = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.ED2K)] = "DEAD1234BEEF",
-        });
-        var args = CreateSearchCompletedArgs(video, exception: null);
-
-        var payload = DiscordEmbedFormatter.FormatMappingFailed(args);
-
-        var embed = Assert.Single(payload.Embeds!);
-        Assert.Equal(0xED4245, embed.Color);
-        AssertField(embed, "File", "DEAD1234BEEF");
-        Assert.DoesNotContain(embed.Fields!, f => f.Name == "Error");
-    }
-
-    [Fact]
     public void FormatVideoFileDetected_ReturnsBlueEnvelopeWithFilePathAndFolder()
     {
         var folder = Stub<IManagedFolder>(new Dictionary<string, object?>
@@ -260,25 +128,6 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("ShokoDenDen", embed.Footer?.Text);
         AssertField(embed, "File", "deleted-ep.mkv");
         AssertField(embed, "Path", args.RelativePath);
-    }
-
-    [Fact]
-    public void FormatSeriesAdded_ReturnsGreenEmbedWithSeriesAndType()
-    {
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.Title)] = "Dungeon Meshi",
-            [nameof(IShokoSeries.Type)] = AnimeType.TV,
-        });
-        var args = new SeriesInfoUpdatedEventArgs(series, UpdateReason.Added);
-
-        var payload = DiscordEmbedFormatter.FormatSeriesAdded(args);
-
-        var embed = Assert.Single(payload.Embeds!);
-        Assert.Equal("Series Added", embed.Title);
-        Assert.Equal(0x57F287, embed.Color);
-        AssertField(embed, "Series", "Dungeon Meshi");
-        AssertField(embed, "Type", "TV", expectedInline: true);
     }
 
     [Fact]
@@ -644,11 +493,9 @@ public class DiscordEmbedFormatterTests
         var mappingArgs = CreateSearchCompletedArgs(Stub<IVideo>(), exception: null);
         var seriesArgs = new SeriesInfoUpdatedEventArgs(Stub<IShokoSeries>(), UpdateReason.Added);
 
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatReleaseSaved(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatReleaseSaved(null!, templates, tokens));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatReleaseSaved(releaseArgs, null!, tokens));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatReleaseSaved(releaseArgs, templates, null!));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatMappingFailed(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatMappingFailed(null!, templates, tokens));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatMappingFailed(mappingArgs, null!, tokens));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatMappingFailed(mappingArgs, templates, null!));
@@ -656,7 +503,6 @@ public class DiscordEmbedFormatterTests
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileHashed(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileRelocated(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileDeleted(null!));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(null!, templates, tokens));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(seriesArgs, null!, tokens));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(seriesArgs, templates, null!));

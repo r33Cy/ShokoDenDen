@@ -3,6 +3,7 @@ using Shoko.Abstractions.Plugin;
 using ShokoDenDen.Configuration;
 using ShokoDenDen.Discord;
 using ShokoDenDen.Services;
+using ShokoDenDen.Templates;
 
 namespace ShokoDenDen;
 
@@ -30,6 +31,8 @@ public class ShokoDenDenPlugin : IPlugin<ShokoDenDenConfiguration>, IPluginServi
     {
         serviceCollection.AddHttpClient<DiscordWebhookClient>()
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        serviceCollection.AddSingleton<NotificationTemplateProvider>();
+        serviceCollection.AddSingleton<TokenMapBuilder>();
         serviceCollection.AddHostedService<EventSubscriberService>();
     }
 }

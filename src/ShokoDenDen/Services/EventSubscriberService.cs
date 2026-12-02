@@ -9,6 +9,7 @@ using Shoko.Abstractions.Video.Events;
 using Shoko.Abstractions.Video.Services;
 using ShokoDenDen.Configuration;
 using ShokoDenDen.Discord;
+using ShokoDenDen.Templates;
 
 namespace ShokoDenDen.Services;
 
@@ -23,9 +24,11 @@ public sealed class EventSubscriberService : BackgroundService
     private readonly IVideoReleaseService _videoReleaseService;
     private readonly IMetadataService _metadataService;
     private readonly ConfigurationProvider<ShokoDenDenConfiguration> _configurationProvider;
+    private readonly NotificationTemplateProvider _templateProvider;
+    private readonly TokenMapBuilder _tokenMapBuilder;
     private readonly DiscordWebhookClient _discordWebhookClient;
     private readonly ILogger<EventSubscriberService> _logger;
-    private readonly Channel<DiscordWebhookPayload> _channel;
+    private readonly Channel<NotificationEnvelope> _channel;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="EventSubscriberService"/> class.
@@ -34,6 +37,8 @@ public sealed class EventSubscriberService : BackgroundService
     /// <param name="videoReleaseService">Shoko video release matching service.</param>
     /// <param name="metadataService">Shoko metadata service.</param>
     /// <param name="configurationProvider">Shoko configuration provider for <see cref="ShokoDenDenConfiguration"/>.</param>
+    /// <param name="templateProvider">Provider for active declarative notification templates.</param>
+    /// <param name="tokenMapBuilder">Token extractor for rich notification templates.</param>
     /// <param name="discordWebhookClient">Discord webhook delivery client.</param>
     /// <param name="logger">Logger instance.</param>
     public EventSubscriberService(
@@ -41,6 +46,8 @@ public sealed class EventSubscriberService : BackgroundService
         IVideoReleaseService videoReleaseService,
         IMetadataService metadataService,
         ConfigurationProvider<ShokoDenDenConfiguration> configurationProvider,
+        NotificationTemplateProvider templateProvider,
+        TokenMapBuilder tokenMapBuilder,
         DiscordWebhookClient discordWebhookClient,
         ILogger<EventSubscriberService> logger)
     {
@@ -48,6 +55,8 @@ public sealed class EventSubscriberService : BackgroundService
         ArgumentNullException.ThrowIfNull(videoReleaseService);
         ArgumentNullException.ThrowIfNull(metadataService);
         ArgumentNullException.ThrowIfNull(configurationProvider);
+        ArgumentNullException.ThrowIfNull(templateProvider);
+        ArgumentNullException.ThrowIfNull(tokenMapBuilder);
         ArgumentNullException.ThrowIfNull(discordWebhookClient);
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -55,9 +64,11 @@ public sealed class EventSubscriberService : BackgroundService
         _videoReleaseService = videoReleaseService;
         _metadataService = metadataService;
         _configurationProvider = configurationProvider;
+        _templateProvider = templateProvider;
+        _tokenMapBuilder = tokenMapBuilder;
         _discordWebhookClient = discordWebhookClient;
         _logger = logger;
-        _channel = Channel.CreateBounded<DiscordWebhookPayload>(
+        _channel = Channel.CreateBounded<NotificationEnvelope>(
             new BoundedChannelOptions(ChannelCapacity)
             {
                 FullMode = BoundedChannelFullMode.DropWrite,
@@ -103,11 +114,11 @@ public sealed class EventSubscriberService : BackgroundService
     {
         try
         {
-            await foreach (var payload in _channel.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
+            await foreach (var envelope in _channel.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
             {
                 try
                 {
-                    await _discordWebhookClient.SendPayloadAsync(payload, stoppingToken).ConfigureAwait(false);
+                    await _discordWebhookClient.SendNotificationAsync(envelope, stoppingToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -129,14 +140,22 @@ public sealed class EventSubscriberService : BackgroundService
             nameof(IVideoReleaseService.ReleaseSaved),
             e,
             c => c.ReleaseSaved,
-            DiscordEmbedFormatter.FormatReleaseSaved);
+            (args, config) => DiscordEmbedFormatter.FormatReleaseSaved(
+                args,
+                _templateProvider.GetTemplates(),
+                _tokenMapBuilder.BuildForReleaseSaved(args, config.ShokoWebUiBaseUrl),
+                config.InstanceName));
 
     private void OnSearchCompleted(object? sender, VideoReleaseSearchCompletedEventArgs e) =>
         TryEnqueue(
             nameof(IVideoReleaseService.SearchCompleted),
             e,
             c => c.MappingFailed,
-            DiscordEmbedFormatter.FormatMappingFailed,
+            (args, config) => DiscordEmbedFormatter.FormatMappingFailed(
+                args,
+                _templateProvider.GetTemplates(),
+                _tokenMapBuilder.BuildForMappingFailed(args, config.ShokoWebUiBaseUrl),
+                config.InstanceName),
             args => !args.IsSuccessful && !args.IsCancelled);
 
     private void OnVideoFileDetected(object? sender, VideoFileDetectedEventArgs e) =>
@@ -144,14 +163,14 @@ public sealed class EventSubscriberService : BackgroundService
             nameof(IVideoService.VideoFileDetected),
             e,
             c => c.VideoFileDetected,
-            args => DiscordEmbedFormatter.FormatVideoFileDetected(args).Payload);
+            (args, config) => DiscordEmbedFormatter.FormatVideoFileDetected(args, config.InstanceName));
 
     private void OnVideoFileHashed(object? sender, VideoFileHashedEventArgs e) =>
         TryEnqueue(
             nameof(IVideoService.VideoFileHashed),
             e,
             c => c.VideoFileHashed,
-            args => DiscordEmbedFormatter.FormatVideoFileHashed(args).Payload,
+            (args, config) => DiscordEmbedFormatter.FormatVideoFileHashed(args, config.InstanceName),
             args => !args.SkipEvents && args.IsNewFile);
 
     private void OnVideoFileRelocated(object? sender, VideoFileRelocatedEventArgs e) =>
@@ -159,28 +178,32 @@ public sealed class EventSubscriberService : BackgroundService
             nameof(IVideoService.VideoFileRelocated),
             e,
             c => c.VideoFileRelocated,
-            args => DiscordEmbedFormatter.FormatVideoFileRelocated(args).Payload);
+            (args, config) => DiscordEmbedFormatter.FormatVideoFileRelocated(args, config.InstanceName));
 
     private void OnVideoFileDeleted(object? sender, VideoFileEventArgs e) =>
         TryEnqueue(
             nameof(IVideoService.VideoFileDeleted),
             e,
             c => c.VideoFileDeleted,
-            args => DiscordEmbedFormatter.FormatVideoFileDeleted(args).Payload);
+            (args, config) => DiscordEmbedFormatter.FormatVideoFileDeleted(args, config.InstanceName));
 
     private void OnSeriesAdded(object? sender, SeriesInfoUpdatedEventArgs e) =>
         TryEnqueue(
             nameof(IMetadataService.SeriesAdded),
             e,
             c => c.SeriesAdded,
-            DiscordEmbedFormatter.FormatSeriesAdded,
+            (args, config) => DiscordEmbedFormatter.FormatSeriesAdded(
+                args,
+                _templateProvider.GetTemplates(),
+                _tokenMapBuilder.BuildForSeriesAdded(args, config.ShokoWebUiBaseUrl),
+                config.InstanceName),
             args => args.SeriesInfo is IShokoSeries);
 
     private void TryEnqueue<TArgs>(
         string eventName,
         TArgs? e,
         Func<ShokoDenDenConfiguration.EnabledEventsConfiguration, bool> isEnabled,
-        Func<TArgs, DiscordWebhookPayload> format,
+        Func<TArgs, ShokoDenDenConfiguration, NotificationEnvelope> format,
         Func<TArgs, bool>? shouldHandle = null) where TArgs : EventArgs
     {
         try
@@ -198,7 +221,7 @@ public sealed class EventSubscriberService : BackgroundService
             if (enabledEvents is null || !isEnabled(enabledEvents))
                 return;
 
-            _channel.Writer.TryWrite(format(e));
+            _channel.Writer.TryWrite(format(e, config));
         }
         catch (Exception ex)
         {
@@ -206,9 +229,9 @@ public sealed class EventSubscriberService : BackgroundService
         }
     }
 
-    private void OnNotificationDropped(DiscordWebhookPayload payload) =>
+    private void OnNotificationDropped(NotificationEnvelope envelope) =>
         _logger.LogWarning(
             "Notification channel is full (capacity {Capacity}); dropping {Notification}.",
             ChannelCapacity,
-            payload.Embeds?.FirstOrDefault()?.Title ?? "Notification");
+            envelope.Payload.Embeds?.FirstOrDefault()?.Title ?? "Notification");
 }
