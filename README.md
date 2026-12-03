@@ -88,6 +88,8 @@ On Windows, you can run `powershell -ExecutionPolicy Bypass -File scripts\build.
 
 In Shoko Server Web UI, open Settings, look under Plugins for ShokoDenDen, and select Settings (you can also open the embedded page in a new browser tab).
 
+![ShokoDenDen Settings in Shoko Web UI](assets/samples/settings.png)
+
 - Discord Webhook URL accepts an HTTPS webhook URL from `discord.com`, `discordapp.com`, `ptb.discord.com`, or `canary.discord.com`. Shoko Server masks the stored value in the UI, and saves reject non-empty URLs that do not match an HTTPS Discord webhook endpoint while allowing blank values.
 - Shoko Web UI Base URL sets the optional base address of your Shoko Web UI (such as `https://shoko.example.com` or `http://10.0.0.32:8111/webui`) so embed titles link back to Shoko. Non-empty values must be valid HTTP or HTTPS URLs, and trailing `/webui` segments are handled without doubling.
 - Instance Name sets an optional author label at the top of embeds and defaults to `ShokoDenDen`.
