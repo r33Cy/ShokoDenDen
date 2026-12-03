@@ -13,7 +13,7 @@ The project is organized to separate the C# plugin code from external dependenci
   - `Services/`: Background hosted services such as `EventSubscriberService` (`ShokoDenDen.Services`).
   - `Web/`: Embedded settings HTML page and endpoint mapping (`ShokoDenDen.Web`).
 - `tests/ShokoDenDen.Tests/`: xUnit unit test project mirroring `src/ShokoDenDen/` (`Configuration/`, `Discord/`, `Templates/`, `Services/`, `Web/`), plus `Web/settings.test.mjs` (`node --test` behavioural suite for `settings.html`).
-- `.github/workflows/release.yml`: Tag-triggered (`v*`) GitHub Actions workflow that builds `ShokoDenDen.dll`, verifies `Shoko.Abstractions.dll` exclusion, runs both `.NET` and Node.js test suites, and creates a draft GitHub Release with `ShokoDenDen.dll` and `ShokoDenDen.dll.sha256`.
+- `.github/workflows/release.yml`: GitHub Actions workflow triggered on `v*` tags (builds and attaches `ShokoDenDen-<tag>-any.zip`, `ShokoDenDen.dll`, and `ShokoDenDen.dll.sha256` to a draft release) and `published` releases (uses `shoko-build` / `Shoko.BuildTools` to package `ShokoDenDen-<tag>-any.zip` alongside `ShokoDenDen.dll` and updates `manifest.json` on the `metadata` branch after verifying `Shoko.Abstractions.dll` exclusion and running both `.NET` and Node.js test suites).
 - `scripts/`: Reusable local build and helper scripts (`build.ps1`).
 - `external/ShokoServer/`: A Git submodule pointing to the Shoko Server source (`v6.0.0`). We reference `Shoko.Abstractions` from here.
 - `external/Shoko-WebUI/`: A Git submodule pointing to the Shoko Web UI source (`v2.6.0`) for inspecting Settings/Plugin UI behaviour.

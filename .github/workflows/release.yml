@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  release:
+    types: [published]
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -12,48 +18,128 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          submodules: true
-
-      - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Derive version from tag
-        id: version
+      - name: Validate tag and gate duplicate runs
+        id: gate
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
+          TAG="${RELEASE_TAG:-${REF_NAME}}"
           VERSION="${TAG#v}"
           if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "Tag '${TAG}' does not follow vX.Y.Z or vX.Y.Z-prerelease semver." >&2
             exit 1
           fi
+
           PRERELEASE="false"
+          CHANNEL="Stable"
           if [[ "${VERSION}" == *-* ]]; then
             PRERELEASE="true"
+            CHANNEL="Dev"
           fi
-          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
-          echo "prerelease=${PRERELEASE}" >> "${GITHUB_OUTPUT}"
 
-      - name: Build plugin
-        shell: bash
-        run: dotnet build src/ShokoDenDen/ShokoDenDen.csproj -c Release -p:Version="${{ steps.version.outputs.version }}"
+          BUILD="true"
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            IS_DRAFT=$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq .isDraft 2>/dev/null || true)
+            if [[ "${IS_DRAFT}" == "false" ]]; then
+              echo "Release '${TAG}' is already published; its release event handles publishing."
+              BUILD="false"
+            fi
+          fi
 
-      - name: Verify plugin output
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+            echo "prerelease=${PRERELEASE}"
+            echo "channel=${CHANNEL}"
+            echo "build=${BUILD}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - if: steps.gate.outputs.build == 'true'
+        name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.gate.outputs.tag }}
+          submodules: true
+          fetch-depth: 0
+
+      - if: steps.gate.outputs.build == 'true'
+        name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - if: steps.gate.outputs.build == 'true'
+        name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - if: steps.gate.outputs.build == 'true'
+        name: Restore dotnet tools
+        run: dotnet tool restore
+
+      - if: steps.gate.outputs.build == 'true'
+        name: Run .NET tests
         shell: bash
+        run: dotnet test tests/ShokoDenDen.Tests/ShokoDenDen.Tests.csproj -c Release
+
+      - if: steps.gate.outputs.build == 'true'
+        name: Run settings UI JavaScript tests
+        shell: bash
+        run: node --test tests/ShokoDenDen.Tests/Web/settings.test.mjs
+
+      - if: steps.gate.outputs.build == 'true' && github.event_name == 'release'
+        name: Fetch live manifest and release notes
+        shell: bash
+        env:
+          RELEASE_BODY: ${{ github.event.release.body }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "+refs/heads/metadata:refs/remotes/origin/metadata"
+          git show "origin/metadata:manifest.json" > "${GITHUB_WORKSPACE}/manifest.json"
+          printf '%s' "${RELEASE_BODY}" > "${RUNNER_TEMP}/release-notes.md"
+
+      - if: steps.gate.outputs.build == 'true'
+        name: Build and package plugin
+        working-directory: src/ShokoDenDen
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TAG: ${{ steps.gate.outputs.tag }}
+          VERSION: ${{ steps.gate.outputs.version }}
+          CHANNEL: ${{ steps.gate.outputs.channel }}
+          ASSET_BASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download
+        run: |
+          set -euo pipefail
+          ARGS=(
+            --configuration Release
+            --channel "${CHANNEL}"
+            --tag "${TAG}"
+            --output "${GITHUB_WORKSPACE}/dist/ShokoDenDen-{tag}-{runtime}.zip"
+            --url "${ASSET_BASE_URL}/{tag}/ShokoDenDen-{tag}-{runtime}.zip"
+          )
+          if [[ "${EVENT_NAME}" == "release" ]]; then
+            ARGS+=(
+              --manifest "${GITHUB_WORKSPACE}/manifest.json"
+              --release-notes-path "${RUNNER_TEMP}/release-notes.md"
+            )
+          fi
+          dotnet shoko-build "${ARGS[@]}" -- "-p:Version=${VERSION}" "-p:RepositoryUrl=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+
+      - if: steps.gate.outputs.build == 'true'
+        name: Verify plugin output and archive
+        shell: bash
+        env:
+          TAG: ${{ steps.gate.outputs.tag }}
         run: |
           set -euo pipefail
           OUT_DIR="src/ShokoDenDen/bin/Release/net10.0"
+          ZIP_PATH="dist/ShokoDenDen-${TAG}-any.zip"
           if [[ ! -f "${OUT_DIR}/ShokoDenDen.dll" ]]; then
             echo "Expected '${OUT_DIR}/ShokoDenDen.dll' was not built." >&2
             exit 1
@@ -62,37 +148,72 @@ jobs:
             echo "Unexpected 'Shoko.Abstractions.dll' found in '${OUT_DIR}'." >&2
             exit 1
           fi
+          if [[ ! -f "${ZIP_PATH}" ]]; then
+            echo "Expected '${ZIP_PATH}' was not packed." >&2
+            exit 1
+          fi
+          if python3 -m zipfile -l "${ZIP_PATH}" | grep -q "Shoko.Abstractions.dll"; then
+            echo "Unexpected 'Shoko.Abstractions.dll' found inside '${ZIP_PATH}'." >&2
+            exit 1
+          fi
 
-      - name: Run .NET tests
+      - if: steps.gate.outputs.build == 'true'
+        name: Prepare release assets
         shell: bash
-        run: dotnet test tests/ShokoDenDen.Tests/ShokoDenDen.Tests.csproj -c Release
-
-      - name: Run settings UI JavaScript tests
-        shell: bash
-        run: node --test tests/ShokoDenDen.Tests/Web/settings.test.mjs
-
-      - name: Prepare release assets
-        shell: bash
+        env:
+          TAG: ${{ steps.gate.outputs.tag }}
         run: |
           set -euo pipefail
           mkdir -p release
           cp src/ShokoDenDen/bin/Release/net10.0/ShokoDenDen.dll release/ShokoDenDen.dll
+          cp "dist/ShokoDenDen-${TAG}-any.zip" "release/ShokoDenDen-${TAG}-any.zip"
           (cd release && sha256sum ShokoDenDen.dll > ShokoDenDen.dll.sha256)
 
-      - name: Create Draft GitHub Release
+      - if: steps.gate.outputs.build == 'true' && github.event_name == 'push'
+        name: Create or update draft GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-          IS_PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          TAG: ${{ steps.gate.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.gate.outputs.prerelease }}
         run: |
           set -euo pipefail
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" release/ShokoDenDen.dll release/ShokoDenDen.dll.sha256 --clobber
+            gh release upload "${TAG}" "release/ShokoDenDen-${TAG}-any.zip" release/ShokoDenDen.dll release/ShokoDenDen.dll.sha256 --clobber
           else
-            ARGS=(release create "${TAG}" release/ShokoDenDen.dll release/ShokoDenDen.dll.sha256 --draft --title "ShokoDenDen ${TAG}" --notes "")
+            ARGS=(release create "${TAG}" "release/ShokoDenDen-${TAG}-any.zip" release/ShokoDenDen.dll release/ShokoDenDen.dll.sha256 --draft --title "ShokoDenDen ${TAG}" --notes "")
             if [[ "${IS_PRERELEASE}" == "true" ]]; then
               ARGS+=(--prerelease)
             fi
             gh "${ARGS[@]}"
+          fi
+
+      - if: steps.gate.outputs.build == 'true' && github.event_name == 'release'
+        name: Upload assets to published GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.gate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release upload "${TAG}" "release/ShokoDenDen-${TAG}-any.zip" release/ShokoDenDen.dll release/ShokoDenDen.dll.sha256 --clobber
+
+      - if: steps.gate.outputs.build == 'true' && github.event_name == 'release'
+        name: Update manifest on metadata branch
+        shell: bash
+        env:
+          TAG: ${{ steps.gate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git worktree add -B metadata "${RUNNER_TEMP}/metadata-wt" "origin/metadata"
+          cp "${GITHUB_WORKSPACE}/manifest.json" "${RUNNER_TEMP}/metadata-wt/manifest.json"
+          cd "${RUNNER_TEMP}/metadata-wt"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Manifest unchanged; nothing to commit."
+          else
+            git commit -m "ci: update manifest for ${TAG}"
+            git push origin metadata
           fi

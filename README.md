@@ -52,13 +52,28 @@ ShokoDenDen populates whichever fields Shoko has metadata for and omits any empt
 
 ## 📦 Installation
 
-ShokoDenDen requires Shoko Server v6. Download the pre-built DLL or compile it from source, then drop it into Shoko Server's `plugins` folder.
+ShokoDenDen requires Shoko Server v6. You can install it directly inside Shoko Web UI using the plugin repository manifest, or manually copy the DLL into Shoko Server's `plugins` folder.
 
-### Download the pre-built DLL
+### Install via Plugin Management (Recommended)
+
+1. In Shoko Web UI, open **Settings → Plugin Management → Repositories** and add the manifest URL:
+
+   ```text
+   https://raw.githubusercontent.com/r33Cy/ShokoDenDen/metadata/manifest.json
+   ```
+
+2. Open the **Browse** tab and install **ShokoDenDen**.
+3. Restart Shoko Server when prompted, then confirm **ShokoDenDen** is enabled under **Installed** before opening its settings (the dedicated **Plugins** sidebar entry only appears once the plugin is enabled). Future releases will appear under **Updates**.
+
+### Manual installation
+
+If you would rather install the DLL by hand or compile it yourself, follow the steps below.
+
+#### Download the pre-built DLL
 
 Most users can grab `ShokoDenDen.dll` (and its matching `ShokoDenDen.dll.sha256` checksum) from [GitHub Releases](https://github.com/r33Cy/ShokoDenDen/releases). The single DLL is self-contained and needs no extra files or dependencies.
 
-### Build from source
+#### Build from source
 
 You need the `.NET 10.0 SDK` installed:
 
@@ -72,7 +87,7 @@ The build writes the plugin to `src/ShokoDenDen/bin/Release/net10.0/ShokoDenDen.
 
 On Windows, you can run `powershell -ExecutionPolicy Bypass -File scripts\build.ps1`, which accepts `-Clean`, `-Test`, `-Configuration Release|Debug`, and `-InstallPath <plugins-folder>`.
 
-### Install in Shoko Server
+#### Install in Shoko Server
 
 1. Copy `ShokoDenDen.dll` into Shoko Server's `plugins` folder. Placing it in a subfolder such as `<ShokoDataPath>/plugins/ShokoDenDen/ShokoDenDen.dll` keeps the directory tidy, though copying it directly into `plugins/` also works.
 

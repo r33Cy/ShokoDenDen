@@ -15,6 +15,14 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
+  <PropertyGroup Label="Plugin">
+    <PluginID>7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74</PluginID>
+    <PluginName>ShokoDenDen</PluginName>
+    <PluginOverview>Sends real-time Discord Webhook notifications for Shoko Server events.</PluginOverview>
+    <PluginNamespace>shoko-denden</PluginNamespace>
+    <PluginTags>discord,webhook,notifications</PluginTags>
+  </PropertyGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="..\..\assets\logo.png" LogicalName="ShokoDenDen.assets.logo.png" />
     <EmbeddedResource Include="Web\settings.html" LogicalName="ShokoDenDen.Web.settings.html" />
