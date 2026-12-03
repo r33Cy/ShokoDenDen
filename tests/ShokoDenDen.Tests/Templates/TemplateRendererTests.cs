@@ -30,6 +30,7 @@ public class TemplateRendererTests
         var timestamp = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
         var context = new DiscordEmbedContext(
             AuthorName: "ShokoDenDen",
+            AuthorIconUrl: "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png",
             FooterText: "ShokoDenDen",
             ThumbnailUrl: "attachment://poster.jpg",
             ImageUrl: "attachment://backdrop.png",
@@ -42,6 +43,7 @@ public class TemplateRendererTests
         Assert.Equal(0x57F287, embed.Color);
         Assert.Equal("https://shoko.local/webui/episode/7", embed.Url);
         Assert.Equal("ShokoDenDen", embed.Author?.Name);
+        Assert.Equal("https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png", embed.Author?.IconUrl);
         Assert.Equal("ShokoDenDen", embed.Footer?.Text);
         Assert.Equal("attachment://poster.jpg", embed.Thumbnail?.Url);
         Assert.Equal("attachment://backdrop.png", embed.Image?.Url);

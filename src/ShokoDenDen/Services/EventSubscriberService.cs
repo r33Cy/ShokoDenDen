@@ -23,6 +23,7 @@ public sealed class EventSubscriberService : BackgroundService
     private readonly IVideoService _videoService;
     private readonly IVideoReleaseService _videoReleaseService;
     private readonly IMetadataService _metadataService;
+    private readonly IImageManager? _imageManager;
     private readonly ConfigurationProvider<ShokoDenDenConfiguration> _configurationProvider;
     private readonly NotificationTemplateProvider _templateProvider;
     private readonly TokenMapBuilder _tokenMapBuilder;
@@ -41,6 +42,7 @@ public sealed class EventSubscriberService : BackgroundService
     /// <param name="tokenMapBuilder">Token extractor for rich notification templates.</param>
     /// <param name="discordWebhookClient">Discord webhook delivery client.</param>
     /// <param name="logger">Logger instance.</param>
+    /// <param name="imageManager">Optional Shoko image manager used to resolve public remote artwork URLs.</param>
     public EventSubscriberService(
         IVideoService videoService,
         IVideoReleaseService videoReleaseService,
@@ -49,7 +51,8 @@ public sealed class EventSubscriberService : BackgroundService
         NotificationTemplateProvider templateProvider,
         TokenMapBuilder tokenMapBuilder,
         DiscordWebhookClient discordWebhookClient,
-        ILogger<EventSubscriberService> logger)
+        ILogger<EventSubscriberService> logger,
+        IImageManager? imageManager = null)
     {
         ArgumentNullException.ThrowIfNull(videoService);
         ArgumentNullException.ThrowIfNull(videoReleaseService);
@@ -63,6 +66,7 @@ public sealed class EventSubscriberService : BackgroundService
         _videoService = videoService;
         _videoReleaseService = videoReleaseService;
         _metadataService = metadataService;
+        _imageManager = imageManager;
         _configurationProvider = configurationProvider;
         _templateProvider = templateProvider;
         _tokenMapBuilder = tokenMapBuilder;
@@ -144,7 +148,8 @@ public sealed class EventSubscriberService : BackgroundService
                 args,
                 _templateProvider.GetTemplates(),
                 _tokenMapBuilder.BuildForReleaseSaved(args, config.ShokoWebUiBaseUrl),
-                config.InstanceName));
+                config.InstanceName,
+                _imageManager));
 
     private void OnSearchCompleted(object? sender, VideoReleaseSearchCompletedEventArgs e) =>
         TryEnqueue(
@@ -196,7 +201,8 @@ public sealed class EventSubscriberService : BackgroundService
                 args,
                 _templateProvider.GetTemplates(),
                 _tokenMapBuilder.BuildForSeriesAdded(args, config.ShokoWebUiBaseUrl),
-                config.InstanceName),
+                config.InstanceName,
+                _imageManager),
             args => args.SeriesInfo is IShokoSeries);
 
     private void TryEnqueue<TArgs>(

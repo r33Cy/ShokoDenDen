@@ -1,7 +1,9 @@
+using System.Globalization;
 using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Events;
 using Shoko.Abstractions.Metadata.Image;
+using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Events;
 using ShokoDenDen.Templates;
@@ -14,6 +16,7 @@ namespace ShokoDenDen.Discord;
 public static class DiscordEmbedFormatter
 {
     private const string DefaultInstanceName = "ShokoDenDen";
+    internal const string DefaultAuthorIconUrl = "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png";
     private const int ColorGreen = 0x57F287;
     private const int ColorRed = 0xED4245;
     private const int ColorBlue = 0x5865F2;
@@ -32,12 +35,14 @@ public static class DiscordEmbedFormatter
     /// <param name="templates">Active notification template set.</param>
     /// <param name="tokens">Resolved token dictionary.</param>
     /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <param name="imageManager">Optional Shoko image manager used to resolve public remote artwork URLs.</param>
     /// <returns>Notification envelope containing the rendered payload and optional artwork descriptors.</returns>
     public static NotificationEnvelope FormatReleaseSaved(
         VideoReleaseSavedEventArgs e,
         NotificationTemplateSet templates,
         IReadOnlyDictionary<string, string?> tokens,
-        string? instanceName = null)
+        string? instanceName = null,
+        IImageManager? imageManager = null)
     {
         ArgumentNullException.ThrowIfNull(e);
         ArgumentNullException.ThrowIfNull(templates);
@@ -54,12 +59,12 @@ public static class DiscordEmbedFormatter
         {
             var episodes = e.Video?.Episodes;
             var singleEpisode = !isMovie && episodes is { Count: 1 } ? episodes[0] : null;
-            backdropImage = IsAvailableImage(singleEpisode?.BackdropImage)
+            backdropImage = CanResolveImage(singleEpisode?.BackdropImage, imageManager)
                 ? singleEpisode!.BackdropImage
                 : series?.BackdropImage;
         }
 
-        return RenderTemplatedEnvelope(template, tokens, instanceName, ColorGreen, posterImage, backdropImage);
+        return RenderTemplatedEnvelope(template, tokens, instanceName, ColorGreen, posterImage, backdropImage, imageManager);
     }
 
     /// <summary>
@@ -98,7 +103,7 @@ public static class DiscordEmbedFormatter
         var fields = new List<DiscordEmbedField>();
         var fileName = TokenMapBuilder.FirstNonEmpty(Path.GetFileName(e.RelativePath), e.RelativePath);
         AddFieldIfNotEmpty(fields, "File", fileName);
-        AddFieldIfNotEmpty(fields, "Path", e.RelativePath);
+        AddPathFieldIfDistinct(fields, e.RelativePath, fileName);
         AddFieldIfNotEmpty(fields, "Folder", e.ManagedFolder?.Name, inline: true);
 
         return BuildEnvelope("Video File Detected", ColorBlue, instanceName, fields: fields);
@@ -154,8 +159,9 @@ public static class DiscordEmbedFormatter
         ArgumentNullException.ThrowIfNull(e);
 
         var fields = new List<DiscordEmbedField>();
-        AddFieldIfNotEmpty(fields, "File", ResolveFileName(e.File, e.Video, e.RelativePath));
-        AddFieldIfNotEmpty(fields, "Path", e.RelativePath);
+        var fileName = ResolveFileName(e.File, e.Video, e.RelativePath);
+        AddFieldIfNotEmpty(fields, "File", fileName);
+        AddPathFieldIfDistinct(fields, e.RelativePath, fileName);
 
         return BuildEnvelope("Video File Deleted", ColorRed, instanceName, fields: fields);
     }
@@ -168,12 +174,14 @@ public static class DiscordEmbedFormatter
     /// <param name="templates">Active notification template set.</param>
     /// <param name="tokens">Resolved token dictionary.</param>
     /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <param name="imageManager">Optional Shoko image manager used to resolve public remote artwork URLs.</param>
     /// <returns>Notification envelope containing the rendered payload and optional series artwork descriptors.</returns>
     public static NotificationEnvelope FormatSeriesAdded(
         SeriesInfoUpdatedEventArgs e,
         NotificationTemplateSet templates,
         IReadOnlyDictionary<string, string?> tokens,
-        string? instanceName = null)
+        string? instanceName = null,
+        IImageManager? imageManager = null)
     {
         ArgumentNullException.ThrowIfNull(e);
         ArgumentNullException.ThrowIfNull(templates);
@@ -183,7 +191,7 @@ public static class DiscordEmbedFormatter
         var template = templates.SeriesAdded;
         var posterImage = template.ShowPoster ? e.SeriesInfo?.PrimaryImage : null;
         var backdropImage = template.ShowBackdrop ? e.SeriesInfo?.BackdropImage : null;
-        return RenderTemplatedEnvelope(template, tokens, instanceName, ColorGreen, posterImage, backdropImage);
+        return RenderTemplatedEnvelope(template, tokens, instanceName, ColorGreen, posterImage, backdropImage, imageManager);
     }
 
     /// <summary>
@@ -214,22 +222,30 @@ public static class DiscordEmbedFormatter
         string? instanceName,
         int fallbackColor,
         IImage? posterImage = null,
-        IImage? backdropImage = null)
+        IImage? backdropImage = null,
+        IImageManager? imageManager = null)
     {
         var attachments = new List<EmbedAttachment>(2);
 
         string? TryAttach(bool enabled, IImage? image, string baseName)
         {
-            if (!enabled || !IsAvailableImage(image))
+            if (!enabled || image is null)
                 return null;
 
-            var attachment = CreateAttachment(image!, baseName);
+            if (TryResolveRemoteImageUrl(image, imageManager) is { } remoteUrl)
+                return remoteUrl;
+
+            if (!IsAvailableImage(image))
+                return null;
+
+            var attachment = CreateAttachment(image, baseName);
             attachments.Add(attachment);
             return $"attachment://{attachment.FileName}";
         }
 
         var context = new DiscordEmbedContext(
             AuthorName: ResolveAuthorName(instanceName),
+            AuthorIconUrl: DefaultAuthorIconUrl,
             FooterText: DefaultInstanceName,
             ThumbnailUrl: TryAttach(template.ShowPoster, posterImage, "poster"),
             ImageUrl: TryAttach(template.ShowBackdrop, backdropImage, "backdrop"),
@@ -238,6 +254,35 @@ public static class DiscordEmbedFormatter
 
         var embed = TemplateRenderer.Render(template, tokens, context);
         return new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [embed] }, attachments);
+    }
+
+    private static bool CanResolveImage(IImage? image, IImageManager? imageManager) =>
+        image is not null && (TryResolveRemoteImageUrl(image, imageManager) is not null || IsAvailableImage(image));
+
+    private static string? TryResolveRemoteImageUrl(IImage image, IImageManager? imageManager)
+    {
+        if (imageManager is null || image.Source is null || image.Source.IsLocal || string.IsNullOrWhiteSpace(image.ResourceID))
+            return null;
+
+        var template = imageManager.GetTemplateUrlForSource(image.Source);
+        if (string.IsNullOrWhiteSpace(template))
+            return null;
+
+        try
+        {
+            var formatted = string.Format(CultureInfo.InvariantCulture, template, image.ResourceID.Trim());
+            if (Uri.TryCreate(formatted, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                return uri.AbsoluteUri;
+            }
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+
+        return null;
     }
 
     private static bool IsAvailableImage(IImage? image) =>
@@ -297,7 +342,11 @@ public static class DiscordEmbedFormatter
                 {
                     Title = title,
                     Color = color,
-                    Author = new DiscordEmbedAuthor { Name = ResolveAuthorName(instanceName) },
+                    Author = new DiscordEmbedAuthor
+                    {
+                        Name = ResolveAuthorName(instanceName),
+                        IconUrl = DefaultAuthorIconUrl,
+                    },
                     Fields = fields is { Count: > 0 } ? fields : null,
                     Footer = DefaultFooter,
                     Timestamp = DateTimeOffset.UtcNow,
@@ -306,6 +355,19 @@ public static class DiscordEmbedFormatter
         };
 
         return new NotificationEnvelope(payload);
+    }
+
+    private static void AddPathFieldIfDistinct(
+        List<DiscordEmbedField> fields,
+        string? relativePath,
+        string? fileName)
+    {
+        var trimmedPath = relativePath?.Trim().TrimStart('/', '\\');
+        if (!string.IsNullOrWhiteSpace(trimmedPath)
+            && !string.Equals(trimmedPath, fileName?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            AddFieldIfNotEmpty(fields, "Path", relativePath);
+        }
     }
 
     private static void AddFieldIfNotEmpty(

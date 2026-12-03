@@ -126,6 +126,12 @@ public sealed class DiscordEmbedAuthor
     /// </summary>
     [JsonPropertyName("name")]
     public required string Name { get; init; }
+
+    /// <summary>
+    /// Optional author icon URL rendered next to the author name.
+    /// </summary>
+    [JsonPropertyName("icon_url")]
+    public string? IconUrl { get; init; }
 }
 
 /// <summary>

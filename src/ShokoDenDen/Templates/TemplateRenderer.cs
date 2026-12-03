@@ -8,13 +8,15 @@ namespace ShokoDenDen.Templates;
 /// Contextual embed metadata supplied alongside a <see cref="NotificationTemplate"/> during rendering.
 /// </summary>
 /// <param name="AuthorName">Optional author header text.</param>
+/// <param name="AuthorIconUrl">Optional author icon URL rendered next to <paramref name="AuthorName"/>.</param>
 /// <param name="FooterText">Optional footer text.</param>
-/// <param name="ThumbnailUrl">Optional thumbnail URL (for example <c>attachment://poster.jpg</c>).</param>
-/// <param name="ImageUrl">Optional primary image URL (for example <c>attachment://backdrop.png</c>).</param>
+/// <param name="ThumbnailUrl">Optional thumbnail URL (for example <c>https://...</c> or <c>attachment://poster.jpg</c>).</param>
+/// <param name="ImageUrl">Optional primary image URL (for example <c>https://...</c> or <c>attachment://backdrop.png</c>).</param>
 /// <param name="FallbackColor">Fallback RGB integer colour when the template colour is empty or unparseable.</param>
 /// <param name="Timestamp">Optional UTC timestamp displayed in the embed footer.</param>
 public sealed record DiscordEmbedContext(
     string? AuthorName = null,
+    string? AuthorIconUrl = null,
     string? FooterText = null,
     string? ThumbnailUrl = null,
     string? ImageUrl = null,
@@ -109,7 +111,13 @@ public static partial class TemplateRenderer
             Url = url,
             Description = description,
             Color = color,
-            Author = authorName is not null ? new DiscordEmbedAuthor { Name = authorName } : null,
+            Author = authorName is not null
+                ? new DiscordEmbedAuthor
+                {
+                    Name = authorName,
+                    IconUrl = NonEmptyOrNull(context?.AuthorIconUrl),
+                }
+                : null,
             Thumbnail = template.ShowPoster && NonEmptyOrNull(context?.ThumbnailUrl) is { } thumb
                 ? new DiscordEmbedMedia { Url = thumb }
                 : null,

@@ -2,9 +2,11 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Shoko.Abstractions.FileSystem;
 using Shoko.Abstractions.FileSystem.Services;
+using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Events;
 using Shoko.Abstractions.Metadata.Image;
+using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Events;
@@ -34,6 +36,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("Video File Detected", embed.Title);
         Assert.Equal(0x5865F2, embed.Color);
         Assert.Equal("ShokoDenDen", embed.Author?.Name);
+        Assert.Equal(DiscordEmbedFormatter.DefaultAuthorIconUrl, embed.Author?.IconUrl);
         Assert.Equal("ShokoDenDen", embed.Footer?.Text);
         AssertField(embed, "File", "episode01.mkv");
         AssertField(embed, "Path", args.RelativePath);
@@ -178,6 +181,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("Episode Matched", embed.Description);
         Assert.Equal(0x57F287, embed.Color);
         Assert.Equal("ShokoDenDen", embed.Author?.Name);
+        Assert.Equal(DiscordEmbedFormatter.DefaultAuthorIconUrl, embed.Author?.IconUrl);
         Assert.Equal("ShokoDenDen", embed.Footer?.Text);
         Assert.NotNull(embed.Timestamp);
         Assert.InRange(embed.Timestamp!.Value, before, after);
@@ -505,6 +509,145 @@ public class DiscordEmbedFormatterTests
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(seriesArgs, null!, tokens));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(seriesArgs, templates, null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.TestNotification(null!));
+    }
+
+    [Fact]
+    public void FormatReleaseSaved_WithRemoteImageManager_UsesPublicHttpsUrlsAndZeroAttachments()
+    {
+        var seriesPoster = StubRemoteImage(MetadataSource.AniDB, "12345.jpg", isAvailable: false);
+        var episodeBackdrop = StubRemoteImage(MetadataSource.TMDB, "/abcBackdrop.jpg", isAvailable: false);
+
+        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
+        {
+            [nameof(IShokoSeries.Type)] = AnimeType.TV,
+            [nameof(IShokoSeries.PrimaryImage)] = seriesPoster,
+        });
+        var episode = Stub<IShokoEpisode>(new Dictionary<string, object?>
+        {
+            [nameof(IShokoEpisode.BackdropImage)] = episodeBackdrop,
+        });
+        var video = Stub<IVideo>(new Dictionary<string, object?>
+        {
+            [nameof(IVideo.Series)] = new IShokoSeries[] { series },
+            [nameof(IVideo.Episodes)] = new IShokoEpisode[] { episode },
+        });
+        var imageManager = StubImageManager(new Dictionary<MetadataSource, string?>
+        {
+            [MetadataSource.AniDB] = "https://cdn.anidb.net/images/main/{0}",
+            [MetadataSource.TMDB] = "https://image.tmdb.org/t/p/original{0}",
+        });
+        var templates = NotificationTemplateSet.CreateDefaults();
+        var tokens = new Dictionary<string, string?> { ["embed.title"] = "Frieren - Episode 7" };
+
+        var envelope = DiscordEmbedFormatter.FormatReleaseSaved(
+            new VideoReleaseSavedEventArgs { Video = video, ReleaseInfo = Stub<IReleaseInfo>() },
+            templates,
+            tokens,
+            imageManager: imageManager);
+
+        var embed = Assert.Single(envelope.Payload.Embeds!);
+        Assert.Equal("https://cdn.anidb.net/images/main/12345.jpg", embed.Thumbnail?.Url);
+        Assert.Equal("https://image.tmdb.org/t/p/original/abcBackdrop.jpg", embed.Image?.Url);
+        Assert.Empty(envelope.Attachments);
+    }
+
+    [Fact]
+    public void FormatSeriesAdded_WithRemoteAndLocalFallback_PrefersRemoteUrlsAndFallsBackToLocalAttachments()
+    {
+        var remotePoster = StubRemoteImage(MetadataSource.AniDB, "999.png", isAvailable: true, localPath: "/cache/poster.png");
+        var localBackdrop = Stub<IImage>(new Dictionary<string, object?>
+        {
+            [nameof(IImage.Source)] = MetadataSource.User,
+            [nameof(IImage.ResourceID)] = "user-hash",
+            [nameof(IImage.LocalPath)] = "/cache/user-backdrop.jpg",
+            [nameof(IImage.ContentType)] = "image/jpeg",
+            [nameof(IImage.IsAvailable)] = true,
+        });
+        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
+        {
+            [nameof(IShokoSeries.PrimaryImage)] = remotePoster,
+            [nameof(IShokoSeries.BackdropImage)] = localBackdrop,
+        });
+        var imageManager = StubImageManager(new Dictionary<MetadataSource, string?>
+        {
+            [MetadataSource.AniDB] = "https://cdn.anidb.net/images/main/{0}",
+            [MetadataSource.User] = "https://should-not-be-used/{0}",
+        });
+        var templates = NotificationTemplateSet.CreateDefaults();
+        var tokens = new Dictionary<string, string?> { ["embed.title"] = "The Prince of Tennis II" };
+
+        var envelope = DiscordEmbedFormatter.FormatSeriesAdded(
+            new SeriesInfoUpdatedEventArgs(series, UpdateReason.Added),
+            templates,
+            tokens,
+            imageManager: imageManager);
+
+        var embed = Assert.Single(envelope.Payload.Embeds!);
+        Assert.Equal("https://cdn.anidb.net/images/main/999.png", embed.Thumbnail?.Url);
+        Assert.Equal("attachment://backdrop.jpg", embed.Image?.Url);
+        var attachment = Assert.Single(envelope.Attachments);
+        Assert.Equal("/cache/user-backdrop.jpg", attachment.LocalPath);
+    }
+
+    [Theory]
+    [InlineData("[SubsPlease] Episode 02.mkv")]
+    [InlineData("/[SubsPlease] Episode 02.mkv")]
+    [InlineData("\\[SubsPlease] Episode 02.mkv")]
+    public void FormatVideoFileDetectedAndDeleted_RootFileWithoutSubfolder_OmitsRedundantPathField(string relativePath)
+    {
+        var folder = Stub<IManagedFolder>(new Dictionary<string, object?> { [nameof(IManagedFolder.Name)] = "Drop" });
+        var entry = new FileSystemEntry(Stub<IFileSystem>(), $"/drop/{Path.GetFileName(relativePath)}", isDirectory: false);
+        var detected = DiscordEmbedFormatter.FormatVideoFileDetected(new VideoFileDetectedEventArgs(relativePath, entry, folder));
+
+        var detectedEmbed = Assert.Single(detected.Payload.Embeds!);
+        AssertField(detectedEmbed, "File", "[SubsPlease] Episode 02.mkv");
+        AssertField(detectedEmbed, "Folder", "Drop", expectedInline: true);
+        Assert.DoesNotContain(detectedEmbed.Fields!, f => f.Name == "Path");
+
+        var deleted = DiscordEmbedFormatter.FormatVideoFileDeleted(
+            new VideoFileEventArgs(relativePath, folder, Stub<IVideoFile>(), Stub<IVideo>()));
+        var deletedEmbed = Assert.Single(deleted.Payload.Embeds!);
+        AssertField(deletedEmbed, "File", "[SubsPlease] Episode 02.mkv");
+        Assert.DoesNotContain(deletedEmbed.Fields!, f => f.Name == "Path");
+    }
+
+    private static IImage StubRemoteImage(
+        MetadataSource source,
+        string resourceId,
+        bool isAvailable,
+        string? localPath = null) =>
+        Stub<IImage>(new Dictionary<string, object?>
+        {
+            [nameof(IImage.Source)] = source,
+            [nameof(IImage.ResourceID)] = resourceId,
+            [nameof(IImage.LocalPath)] = localPath ?? string.Empty,
+            [nameof(IImage.ContentType)] = "image/jpeg",
+            [nameof(IImage.IsAvailable)] = isAvailable,
+        });
+
+    private static IImageManager StubImageManager(IReadOnlyDictionary<MetadataSource, string?> templates)
+    {
+        var proxy = DispatchProxy.Create<IImageManager, ImageManagerProxy>();
+        ((ImageManagerProxy)(object)proxy).Templates = templates;
+        return proxy;
+    }
+
+    private class ImageManagerProxy : DispatchProxy
+    {
+        public IReadOnlyDictionary<MetadataSource, string?>? Templates { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(IImageManager.GetTemplateUrlForSource)
+                && args is [MetadataSource source]
+                && Templates is not null
+                && Templates.TryGetValue(source, out var url))
+            {
+                return url;
+            }
+
+            return null;
+        }
     }
 
     private static VideoReleaseSearchCompletedEventArgs CreateSearchCompletedArgs(IVideo video, Exception? exception) =>

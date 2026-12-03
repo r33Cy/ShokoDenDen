@@ -114,7 +114,11 @@ public class DiscordWebhookClientTests
                 {
                     Title = "Frieren",
                     Url = "https://shoko.local/webui/collection/series/1",
-                    Author = new DiscordEmbedAuthor { Name = "ShokoDenDen" },
+                    Author = new DiscordEmbedAuthor
+                    {
+                        Name = "ShokoDenDen",
+                        IconUrl = "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png",
+                    },
                     Thumbnail = new DiscordEmbedMedia { Url = "attachment://poster.jpg" },
                     Image = new DiscordEmbedMedia { Url = "attachment://backdrop.jpg" },
                 },
@@ -129,6 +133,9 @@ public class DiscordWebhookClientTests
         var embed = json.RootElement.GetProperty("embeds")[0];
         Assert.Equal("https://shoko.local/webui/collection/series/1", embed.GetProperty("url").GetString());
         Assert.Equal("ShokoDenDen", embed.GetProperty("author").GetProperty("name").GetString());
+        Assert.Equal(
+            "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png",
+            embed.GetProperty("author").GetProperty("icon_url").GetString());
         Assert.Equal("attachment://poster.jpg", embed.GetProperty("thumbnail").GetProperty("url").GetString());
         Assert.Equal("attachment://backdrop.jpg", embed.GetProperty("image").GetProperty("url").GetString());
     }

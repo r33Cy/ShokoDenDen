@@ -596,6 +596,65 @@ public class EventSubscriberServiceTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task ReleaseSaved_WithImageManager_SendsRemoteArtworkAsPlainJsonWithoutAttachments()
+    {
+        var imageManager = StubImageManager(new Dictionary<MetadataSource, string?>
+        {
+            [MetadataSource.AniDB] = "https://cdn.anidb.net/images/main/{0}",
+            [MetadataSource.TMDB] = "https://image.tmdb.org/t/p/original/{0}",
+        });
+        var (_, releaseProxy, _, httpHandler, _, _, service) =
+            CreateHarness(() => AllEventsEnabledConfig(), imageManager);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var poster = StubWith<IImage>(new Dictionary<string, object?>
+            {
+                [nameof(IImage.Source)] = MetadataSource.AniDB,
+                [nameof(IImage.ResourceID)] = "12345.jpg",
+                [nameof(IImage.IsAvailable)] = false,
+            });
+            var backdrop = StubWith<IImage>(new Dictionary<string, object?>
+            {
+                [nameof(IImage.Source)] = MetadataSource.TMDB,
+                [nameof(IImage.ResourceID)] = "backdrop.jpg",
+                [nameof(IImage.IsAvailable)] = false,
+            });
+            var series = StubWith<IShokoSeries>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoSeries.Type)] = AnimeType.TV,
+                [nameof(IShokoSeries.Title)] = "Frieren",
+                [nameof(IShokoSeries.PrimaryImage)] = poster,
+            });
+            var episode = StubWith<IShokoEpisode>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoEpisode.BackdropImage)] = backdrop,
+            });
+            var video = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.Series)] = new IShokoSeries[] { series },
+                [nameof(IVideo.Episodes)] = new IShokoEpisode[] { episode },
+            });
+
+            releaseProxy.Raise(
+                nameof(IVideoReleaseService.ReleaseSaved),
+                new VideoReleaseSavedEventArgs { Video = video, ReleaseInfo = Stub<IReleaseInfo>() });
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var delivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("https://cdn.anidb.net/images/main/12345.jpg", delivery.ThumbnailUrl);
+            Assert.Equal("https://image.tmdb.org/t/p/original/backdrop.jpg", delivery.ImageUrl);
+            Assert.Empty(delivery.AttachmentFileNames);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
     private static ShokoDenDenConfiguration AllEventsEnabledConfig() => new()
     {
         DiscordWebhookUrl = ValidWebhookUrl,
@@ -618,7 +677,9 @@ public class EventSubscriberServiceTests : IDisposable
         RecordingHttpMessageHandler HttpHandler,
         CapturingLogger<EventSubscriberService> Logger,
         NotificationTemplateProvider TemplateProvider,
-        EventSubscriberService Service) CreateHarness(Func<ShokoDenDenConfiguration> getConfig)
+        EventSubscriberService Service) CreateHarness(
+            Func<ShokoDenDenConfiguration> getConfig,
+            IImageManager? imageManager = null)
     {
         var (videoProxy, videoService) = CreateEventProxy<IVideoService>();
         var (releaseProxy, releaseService) = CreateEventProxy<IVideoReleaseService>();
@@ -650,9 +711,35 @@ public class EventSubscriberServiceTests : IDisposable
             templateProvider,
             tokenMapBuilder,
             webhookClient,
-            logger);
+            logger,
+            imageManager);
 
         return (videoProxy, releaseProxy, metadataProxy, httpHandler, logger, templateProvider, service);
+    }
+
+    private static IImageManager StubImageManager(IReadOnlyDictionary<MetadataSource, string?> templates)
+    {
+        var proxy = DispatchProxy.Create<IImageManager, ImageManagerProxy>();
+        ((ImageManagerProxy)(object)proxy).Templates = templates;
+        return proxy;
+    }
+
+    private class ImageManagerProxy : DispatchProxy
+    {
+        public IReadOnlyDictionary<MetadataSource, string?>? Templates { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(IImageManager.GetTemplateUrlForSource)
+                && args is [MetadataSource source]
+                && Templates is not null
+                && Templates.TryGetValue(source, out var url))
+            {
+                return url;
+            }
+
+            return null;
+        }
     }
 
     private static VideoFileHashedEventArgs CreateHashedArgs(
