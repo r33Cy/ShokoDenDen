@@ -16,6 +16,9 @@ Under Shoko Server v6.0.0, `ShokoDenDenConfiguration` (`IPluginConfiguration`, `
    - Derive `apiBase` dynamically from `window.location.pathname` (stripping `/Plugin/ShokoDenDen/Settings`) so reverse-proxy subpaths work.
    - Read Shoko's `apikey` from `sessionStorage`/`localStorage` (falling back to a memory-only API key prompt on `401`, and showing `"Administrator privileges required."` while clearing any non-admin key on `403`).
    - Talk directly to Shoko Server's admin-authorised `/api/v3/Configuration` API using PascalCase JSON, keeping `***SECRET-UNCHANGED` sentinels out of editable inputs, reloading masked state after saves, and using an inline two-step confirmation for `ResetTemplates` (since the iframe sandbox omits `allow-modals`).
+5. **Resize the host iframe seamlessly and enforce save-time URL validation**:
+   - Use a `ResizeObserver` in `settings.html` (`html.embedded-autoresize`) to synchronise `window.frameElement.style.height` with the content height on same-origin embeds so Shoko Web UI scrolls natively on the outer window instead of inside the iframe card.
+   - Implement `IConfigurationWithCustomValidation<ShokoDenDenConfiguration>` so invalid non-empty `DiscordWebhookUrl` or `ShokoWebUiBaseUrl` values are rejected on `PUT /api/v3/Configuration/{id}` and surfaced in the page's validation banner.
 
 ## Consequences
 

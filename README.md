@@ -8,16 +8,17 @@
   <sub>A Discord Webhook notification plugin for Shoko Server v6.</sub>
 </p>
 
-ShokoDenDen is a background notification plugin for Shoko Server v6 (`.NET 10.0`). It listens to Shoko's file, release-matching, and metadata events and posts Discord embeds with local poster and backdrop artwork, media details, and Shoko Web UI links without blocking Shoko Server.
+ShokoDenDen is a background notification plugin for Shoko Server v6 (`.NET 10.0`). It listens to Shoko's file, release-matching, and metadata events and sends Discord embeds with local poster and backdrop artwork, media details, and Shoko Web UI links without blocking Shoko Server.
 
 ## ✨ Features
 
-- Queues events into a bounded `256`-item channel and sends them one at a time in the background, backing off when Discord returns `429 Retry-After`.
-- Uses separate card layouts for matched episodes, matched movies, new series, and failed matches (Manual Interaction Needed). Uploads local poster and backdrop artwork via `multipart/form-data`, and falls back to plain JSON if an upload fails.
-- Reloads `templates.json` live when you edit card titles, descriptions, colours, artwork toggles, or `{token}` fields, with no restart required.
-- Configures directly in the Shoko Server Web UI, with masked webhook storage and buttons to test the webhook or reset templates to defaults.
+ShokoDenDen places incoming library events into a bounded `256`-item channel and delivers them sequentially in the background, backing off when Discord returns `429 Retry-After`.
 
-## 📡 Supported Events
+Matched episodes, matched movies, newly added series, and failed matches (Manual Interaction Needed) each have their own layout in `templates.json`. Local poster and backdrop artwork is uploaded via `multipart/form-data`, and the plugin falls back to plain JSON if an image upload fails. When you edit card titles, descriptions, colours, artwork toggles, or `{token}` fields in `templates.json`, the plugin reloads them on the next notification with no restart needed.
+
+You can configure the plugin inside Shoko Server Web UI, where the webhook URL stays masked and buttons let you send a test card or reset templates to defaults.
+
+## 📡 Supported events
 
 | Setting | Shoko Event | Default | Notification Card |
 | --- | --- | --- | --- |
@@ -31,15 +32,15 @@ ShokoDenDen is a background notification plugin for Shoko Server v6 (`.NET 10.0`
 
 ## 📦 Installation
 
-Requires **Shoko Server v6**. Choose either the pre-built release or build the DLL from source, then copy it into Shoko Server's `plugins/` folder.
+ShokoDenDen requires Shoko Server v6. Download the pre-built DLL or compile it from source, then drop it into Shoko Server's `plugins` folder.
 
-### Option 1: Download the Pre-Built DLL (Recommended)
+### Download the pre-built DLL
 
-For most users, grab the latest `ShokoDenDen.dll` from [GitHub Releases](https://github.com/r33Cy/ShokoDenDen/releases). No extra files or dependencies are needed.
+Most users can grab `ShokoDenDen.dll` (and its matching `ShokoDenDen.dll.sha256` checksum) from [GitHub Releases](https://github.com/r33Cy/ShokoDenDen/releases). The single DLL is self-contained and needs no extra files or dependencies.
 
-### Option 2: Build from Source
+### Build from source
 
-Requires the **.NET 10.0 SDK**:
+You need the `.NET 10.0 SDK` installed:
 
 ```sh
 git clone --recurse-submodules https://github.com/r33Cy/ShokoDenDen.git
@@ -47,13 +48,13 @@ cd ShokoDenDen
 dotnet build src/ShokoDenDen/ShokoDenDen.csproj -c Release
 ```
 
-The built plugin DLL is output to `src/ShokoDenDen/bin/Release/net10.0/ShokoDenDen.dll` (`Shoko.Abstractions.dll` is intentionally excluded).
+The build writes the plugin to `src/ShokoDenDen/bin/Release/net10.0/ShokoDenDen.dll`, leaving `Shoko.Abstractions.dll` out of the output folder.
 
-On Windows, you can also run `powershell -ExecutionPolicy Bypass -File scripts\build.ps1` (supports `-Clean`, `-Test`, `-Configuration Release|Debug`, and `-InstallPath <plugins-folder>`).
+On Windows, you can run `powershell -ExecutionPolicy Bypass -File scripts\build.ps1`, which accepts `-Clean`, `-Test`, `-Configuration Release|Debug`, and `-InstallPath <plugins-folder>`.
 
-### Install & Register in Shoko Server
+### Install in Shoko Server
 
-1. Copy `ShokoDenDen.dll` into Shoko Server's `plugins` folder. Putting it in its own subfolder (such as `<ShokoDataPath>/plugins/ShokoDenDen/ShokoDenDen.dll`) keeps things tidy, though dropping it straight into `plugins/` works too.
+1. Copy `ShokoDenDen.dll` into Shoko Server's `plugins` folder. Placing it in a subfolder such as `<ShokoDataPath>/plugins/ShokoDenDen/ShokoDenDen.dll` keeps the directory tidy, though copying it directly into `plugins/` also works.
 
    Default `plugins` locations:
    - Windows: `%ProgramData%\ShokoServer\plugins\` (or `%ProgramData%\Shoko.CLI\plugins\`)
@@ -61,49 +62,49 @@ On Windows, you can also run `powershell -ExecutionPolicy Bypass -File scripts\b
    - Docker: `<shoko-config-volume>/plugins/` (typically `/home/shoko/.shoko/Shoko.CLI/plugins/`)
    - Custom home (`SHOKO_HOME` or `--home`): `<SHOKO_HOME>/plugins/`
 
-2. Restart Shoko Server. On startup, Shoko Server v6 scans the `plugins/` folder, registers `ShokoDenDen`, and enables it automatically with no registration file needed. Confirm `ShokoDenDen` appears under **Plugins** in the Shoko Web UI, then add your webhook URL.
+2. Restart Shoko Server. At startup, Shoko Server v6 scans `plugins/`, registers `ShokoDenDen`, and enables it automatically without a separate registration file. Confirm `ShokoDenDen` appears in Plugin Management, then open its settings page to add your webhook URL.
 
 ## ⚙️ Configuration
 
-Open the **ShokoDenDen** settings section in the Shoko Server Web UI:
+In Shoko Server Web UI, open Settings, look under Plugins for ShokoDenDen, and select Settings (you can also open the embedded page in a new browser tab).
 
-- Discord Webhook URL: HTTPS webhook URL from Discord (`https://discord.com/api/webhooks/...`, `discordapp.com`, `ptb.discord.com`, or `canary.discord.com`). Stored masked as a password field; non-HTTPS and non-Discord URLs are rejected.
-- Shoko Web UI Base URL: optional base URL of your Shoko Server Web UI (e.g. `https://shoko.example.com`) so embed titles link back to Shoko.
-- Instance Name: optional author label at the top of embeds (defaults to `ShokoDenDen`).
-- Enabled Events: per-event toggles for the events listed above.
-- Test Webhook: sends a sample Episode Matched card using your current `templates.json`, Instance Name, and Shoko Web UI Base URL.
-- Reset Templates to Defaults: overwrites `templates.json` with the built-in default layouts.
+- Discord Webhook URL accepts an HTTPS webhook URL from `discord.com`, `discordapp.com`, `ptb.discord.com`, or `canary.discord.com`. Shoko Server masks the stored value in the UI, and saves reject non-empty URLs that do not match an HTTPS Discord webhook endpoint while allowing blank values.
+- Shoko Web UI Base URL sets the optional base address of your Shoko Web UI (such as `https://shoko.example.com` or `http://10.0.0.32:8111/webui`) so embed titles link back to Shoko. Non-empty values must be valid HTTP or HTTPS URLs, and trailing `/webui` segments are handled without doubling.
+- Instance Name sets an optional author label at the top of embeds and defaults to `ShokoDenDen`.
+- Enabled Events toggles which Shoko Server events send notifications.
+- Test Webhook sends a sample Episode Matched card using your active `templates.json`, Instance Name, and Shoko Web UI Base URL.
+- Reset Templates to Defaults restores `templates.json` to the built-in card layouts.
 
-> [!TIP]
-> After saving your Discord Webhook URL, click **Test Webhook** to preview your active `templates.json` layout in Discord before waiting for a library event.
+After saving your Discord Webhook URL, use Test Webhook to preview your `templates.json` layout in Discord without waiting for a library event.
 
-## 🎨 Custom Templates (`templates.json`)
+## 🎨 Custom templates
 
-On the first notification or **Test Webhook** click, ShokoDenDen writes a default template file at:
+On the first notification or Test Webhook click, ShokoDenDen creates a default template file at:
 
 ```text
 <ConfigurationsPath>/7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74/templates.json
 ```
 
-ShokoDenDen watches the file's last-modified time and reloads it on the next notification. If the file is unreadable or has invalid JSON, it logs a warning and keeps using the last valid templates.
+The plugin checks the file's last-modified time and reloads it on the next notification. When the file is unreadable or contains invalid JSON, ShokoDenDen logs a warning and keeps using its last valid templates.
 
-The file defines four cards: `EpisodeMatched`, `MovieMatched`, `SeriesAdded`, and `ManualInteractionNeeded`. Colours accept `#RRGGBB`, `#RGB`, `0xRRGGBB`, bare 6-digit hex, or decimal RGB integers (`0` to `16777215`). `ShowPoster` and `ShowBackdrop` toggle the thumbnail and main image, and local artwork files over 4 MB are skipped. Fields whose `{token}` placeholders all resolve empty are dropped, and rendered embeds are trimmed to fit Discord's character and field limits.
+The file configures four cards: `EpisodeMatched`, `MovieMatched`, `SeriesAdded`, and `ManualInteractionNeeded`. Colours accept `#RRGGBB`, `#RGB`, `0xRRGGBB`, bare 6-digit hex, or decimal RGB integers from `0` to `16777215`. `ShowPoster` and `ShowBackdrop` control thumbnail and main image attachments, and local artwork files larger than 4 MB are skipped. Fields whose `{token}` placeholders all evaluate empty are dropped, and rendered embeds are truncated when needed to fit Discord's character and field limits.
 
-### 🏷️ Available Tokens
+### 🏷️ Available tokens
 
 - Embed: `{embed.title}`, `{embed.status}`, `{embed.url}`
 - Series: `{series.title}`, `{series.year}`, `{series.type}`, `{series.overview}`, `{series.rating}`, `{series.genres}`
-- Episode & TMDB: `{episode.code}`, `{episode.title}`, `{episode.overview}`, `{episode.air_date}`, `{tmdb.season}`, `{tmdb.episode}`, `{tmdb.season_padded}`, `{tmdb.episode_padded}`
+- Episode and TMDB: `{episode.code}`, `{episode.title}`, `{episode.overview}`, `{episode.air_date}`, `{tmdb.season}`, `{tmdb.episode}`, `{tmdb.season_padded}`, `{tmdb.episode_padded}`
 - Media: `{media.source}`, `{media.resolution}`, `{media.hdr}`, `{media.quality}`, `{media.video_codec}`, `{media.audio_codec}`, `{media.audio_channels}`, `{media.codecs}`, `{media.languages}`, `{media.subtitles}`
-- Release & File: `{release.group}`, `{release.provider}`, `{release.filename}`, `{release.code_block}`, `{file.name}`, `{file.path}`, `{file.size}`, `{file.ed2k}`
-- Links & Errors: `{links}`, `{link.anidb}`, `{link.tmdb}`, `{link.mal}`, `{link.imdb}`, `{error.message}`
+- Release and file: `{release.group}`, `{release.provider}`, `{release.filename}`, `{release.code_block}`, `{file.name}`, `{file.path}`, `{file.size}`, `{file.ed2k}`
+- Links and errors: `{links}`, `{link.anidb}`, `{link.tmdb}`, `{link.mal}`, `{link.imdb}`, `{error.message}`
 
-## 🛠️ Development & Testing
+## 🛠️ Development and testing
 
-If you already cloned the repository and need to initialise the `external/ShokoServer` submodule or run the unit tests:
+If you cloned the repository without submodules, initialise them first and run both the C# and embedded UI test suites:
 
 ```sh
 git submodule update --init --recursive
 dotnet build
 dotnet test
+node --test tests/ShokoDenDen.Tests/Web/settings.test.mjs
 ```

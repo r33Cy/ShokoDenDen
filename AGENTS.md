@@ -12,7 +12,8 @@ The project is organized to separate the C# plugin code from external dependenci
   - `Templates/`: Declarative notification templates, renderer, and `templates.json` provider (`ShokoDenDen.Templates`).
   - `Services/`: Background hosted services such as `EventSubscriberService` (`ShokoDenDen.Services`).
   - `Web/`: Embedded settings HTML page and endpoint mapping (`ShokoDenDen.Web`).
-- `tests/ShokoDenDen.Tests/`: xUnit unit test project mirroring `src/ShokoDenDen/` (`Configuration/`, `Discord/`, `Templates/`, `Services/`, `Web/`).
+- `tests/ShokoDenDen.Tests/`: xUnit unit test project mirroring `src/ShokoDenDen/` (`Configuration/`, `Discord/`, `Templates/`, `Services/`, `Web/`), plus `Web/settings.test.mjs` (`node --test` behavioural suite for `settings.html`).
+- `.github/workflows/release.yml`: Tag-triggered (`v*`) GitHub Actions workflow that builds `ShokoDenDen.dll`, verifies `Shoko.Abstractions.dll` exclusion, runs both `.NET` and Node.js test suites, and creates a draft GitHub Release with `ShokoDenDen.dll` and `ShokoDenDen.dll.sha256`.
 - `scripts/`: Reusable local build and helper scripts (`build.ps1`).
 - `external/ShokoServer/`: A Git submodule pointing to the Shoko Server source (`v6.0.0`). We reference `Shoko.Abstractions` from here.
 - `external/Shoko-WebUI/`: A Git submodule pointing to the Shoko Web UI source (`v2.6.0`) for inspecting Settings/Plugin UI behaviour.
@@ -21,8 +22,8 @@ The project is organized to separate the C# plugin code from external dependenci
 ## Repo-Specific Tools & Integration
 - **Shoko.Abstractions (v6)**: The plugin relies entirely on the interfaces provided by `Shoko.Abstractions` (`external/ShokoServer/Shoko.Abstractions/`, targeting Shoko Server v6 / `net10.0`). Always reference it with `Private="false" ExcludeAssets="runtime"` so the plugin never ships a duplicate copy of `Shoko.Abstractions.dll`. Key interfaces include:
   - `IPlugin<TConfiguration>`: Core metadata registration and binding to the plugin's main configuration (must be `public` with a `public` parameterless constructor).
-  - `IPluginServiceRegistration`: `static abstract` hook registering custom services (such as `IHostedService` and `HttpClient`) in the DI container.
-  - `IPluginConfiguration` & `IVisibleConfiguration` + `ConfigurationProvider<T>`: Code-first JSON persistence, secret masking, and auto-generated Shoko Web UI settings page (including `[CustomAction]` buttons).
+  - `IPluginServiceRegistration` & `IPluginApplicationRegistration`: `static abstract` hooks registering DI services (`IHostedService`, `HttpClient`) and ASP.NET Core endpoints (`SettingsPageEndpoints`).
+  - `IPluginConfiguration`, `IVisibleConfiguration`, `IConfigurationWithCustomValidation<TConfig>` & `ConfigurationProvider<T>`: Code-first JSON persistence, secret masking, save-time validation, and configuration actions (`[CustomAction]`).
   - `IVideoService`, `IVideoReleaseService`, & `IMetadataService`: Emit the core file, release-matching, and metadata events we listen to.
 
 ## Expected Patterns
@@ -37,6 +38,8 @@ The project is organized to separate the C# plugin code from external dependenci
      Add project-specific conventions, gotchas, and workflow requirements here. -->
 
 - **Naming:** Always write the plugin and display name as `ShokoDenDen` (one word, no spaces).
+- **README Style & Humanisation:** Format `README.md` in GitHub-flavored Markdown with heading emojis, keep internal CI/release-workflow details out of it, and run a `humanizer` pass on it after every update while keeping emojis intact.
+- **Release Notes:** Format release notes in GitHub-flavored Markdown with emojis, ready for copying, and run a `humanizer` pass on them while keeping emojis intact.
 - **3-Axis Code Review:** During `/implement`, run three parallel review axes: **Standards**, **Spec**, and **Ponytail Review**.
 - **Test Project Reference & Clean Output:** Because `src/ShokoDenDen/ShokoDenDen.csproj` sets `Private="false" ExcludeAssets="runtime"` on `Shoko.Abstractions.csproj`, test projects (`tests/ShokoDenDen.Tests/`) must keep a direct `ProjectReference` to `Shoko.Abstractions.csproj` without those flags so `Shoko.Abstractions.dll` loads at test runtime. Clear stale `src/ShokoDenDen/bin` and `obj` before verifying output exclusion.
 - **Local Build Script (`scripts/build.ps1`):** Builds `src/ShokoDenDen/ShokoDenDen.csproj`, verifies `ShokoDenDen.dll` is produced without `Shoko.Abstractions.dll`, and optionally cleans, tests, or copies the DLL to a local Shoko Server `plugins/` folder.
