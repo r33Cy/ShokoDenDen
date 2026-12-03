@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ShokoAnime/ShokoServer/refs/heads/master/Shoko.BuildTools/manifest.schema.json",
+  "id": "7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74",
+  "name": "ShokoDenDen",
+  "overview": "Sends real-time Discord Webhook notifications for Shoko Server events.",
+  "namespace": "shoko-denden",
+  "authors": "r33Cy",
+  "repository_url": "https://github.com/r33Cy/ShokoDenDen",
+  "tags": [
+    "application-registration",
+    "service-registration",
+    "discord",
+    "webhook",
+    "notifications"
+  ],
+  "thumbnail_url": "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png",
+  "icon_url": "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png",
+  "releases": [
+    {
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "released_at": "2026-12-03T16:12:04.2148462Z",
+      "channel": "Stable",
+      "release_notes": "Inaugural release of ShokoDenDen, a background Discord Webhook notification plugin for Shoko Server v6 (\u0060.NET 10.0\u0060).\r\n\r\nShokoDenDen brings Sonarr and Radarr style Discord notifications to automated Shoko Server home setups, giving you rich media cards for library activity without slowing down imports. Its name comes from the Den Den Mushi (Transponder Snails) in *One Piece*.\r\n\r\n### \u2728 What\u0027s included\r\n\r\n- Rich Discord cards for matched episodes, matched movies, newly added series, and failed matches requiring manual linking (Manual Interaction Needed), alongside optional compact embeds for detected, hashed, relocated, and deleted video files.\r\n- Poster and backdrop artwork via Shoko\u0027s remote HTTPS image URLs when available (keeping Discord mobile push alerts readable as text instead of \u0060\u0022Sent an image\u0022\u0060), with \u0060multipart/form-data\u0060 uploads for local-only artwork and plain-JSON fallback if an upload fails.\r\n- Embedded Settings page inside Shoko Server Web UI (shown under Plugins once ShokoDenDen is enabled in Plugin Management) with masked webhook storage, save-time URL validation, a Test Webhook preview button, and a template reset button.\r\n- Live-reloaded \u0060templates.json\u0060 (\u0060\u003CConfigurationsPath\u003E/7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74/templates.json\u0060) for customising titles, descriptions, colours, artwork toggles, and \u0060{token}\u0060 fields with no server restart needed, automatically omitting fields whose tokens are empty.\r\n- Non-blocking \u0060256\u0060-item background delivery queue with \u0060429 Retry-After\u0060 backoff so Discord rate limits or network timeouts never stall Shoko Server.\r\n\r\n### \uD83D\uDCE6 Installation\r\n\r\n1. Download \u0060ShokoDenDen.dll\u0060 below (and optionally verify it against \u0060ShokoDenDen.dll.sha256\u0060).\r\n2. Copy \u0060ShokoDenDen.dll\u0060 into Shoko Server\u0027s \u0060plugins/\u0060 folder (for example \u0060\u003CShokoDataPath\u003E/plugins/ShokoDenDen/ShokoDenDen.dll\u0060).\r\n3. Restart Shoko Server, confirm ShokoDenDen is enabled under **Settings \u2192 Plugin Management**, and add your webhook URL under **Plugins \u2192 ShokoDenDen \u2192 Settings**.",
+      "dependencies": [],
+      "archives": [
+        {
+          "runtime": "any",
+          "abstraction": "6.0.0",
+          "url": "https://github.com/r33Cy/ShokoDenDen/releases/download/v1.0.0/ShokoDenDen-v1.0.0-any.zip",
+          "checksum": "sha256:a361e4c80bcd09917d3bb96b3436203285ef0ed625019dea4845e215dc45dd0e",
+          "packed_size": 1260108,
+          "unpacked_size": 1439330
+        }
+      ]
+    }
+  ]
+}
