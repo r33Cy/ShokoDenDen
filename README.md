@@ -82,11 +82,13 @@ On Windows, you can run `powershell -ExecutionPolicy Bypass -File scripts\build.
    - Docker: `<shoko-config-volume>/plugins/` (typically `/home/shoko/.shoko/Shoko.CLI/plugins/`)
    - Custom home (`SHOKO_HOME` or `--home`): `<SHOKO_HOME>/plugins/`
 
-2. Restart Shoko Server. At startup, Shoko Server v6 scans `plugins/`, registers `ShokoDenDen`, and enables it automatically without a separate registration file. Confirm `ShokoDenDen` appears in Plugin Management, then open its settings page to add your webhook URL.
+2. Restart Shoko Server. At startup, Shoko Server v6 scans `plugins/`, registers `ShokoDenDen`, and adds it to **Plugin Management**. Confirm `ShokoDenDen` appears and is enabled there before opening its settings; the dedicated **Plugins** sidebar entry only appears once the plugin is enabled.
+
+   ![ShokoDenDen in Plugin Management](assets/samples/plugin-management.png)
 
 ## ⚙️ Configuration
 
-In Shoko Server Web UI, open Settings, look under Plugins for ShokoDenDen, and select Settings (you can also open the embedded page in a new browser tab).
+Once ShokoDenDen is enabled in Plugin Management, open Settings in Shoko Server Web UI, look under Plugins for ShokoDenDen, and select Settings (you can also open the embedded page in a new browser tab).
 
 ![ShokoDenDen Settings in Shoko Web UI](assets/samples/settings.png)
 
