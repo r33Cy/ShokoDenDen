@@ -8,13 +8,13 @@
   <sub>A Discord Webhook notification plugin for Shoko Server v6.</sub>
 </p>
 
-ShokoDenDen is a background notification plugin for Shoko Server v6 (`.NET 10.0`). It listens to Shoko's file, release-matching, and metadata events and sends Discord embeds with local poster and backdrop artwork, media details, and Shoko Web UI links without blocking Shoko Server.
+ShokoDenDen is a background notification plugin for Shoko Server v6 (`.NET 10.0`). It listens to Shoko's file, release-matching, and metadata events and sends Discord embeds with poster and backdrop artwork, media details, and Shoko Web UI links without blocking Shoko Server.
 
 ## ✨ Features
 
 ShokoDenDen places incoming library events into a bounded `256`-item channel and delivers them sequentially in the background, backing off when Discord returns `429 Retry-After`.
 
-Matched episodes, matched movies, newly added series, and failed matches (Manual Interaction Needed) each have their own layout in `templates.json`. Local poster and backdrop artwork is uploaded via `multipart/form-data`, and the plugin falls back to plain JSON if an image upload fails. When you edit card titles, descriptions, colours, artwork toggles, or `{token}` fields in `templates.json`, the plugin reloads them on the next notification with no restart needed.
+Matched episodes, matched movies, newly added series, and failed matches (Manual Interaction Needed) each have their own layout in `templates.json`. Poster and backdrop artwork uses Shoko's remote HTTPS image URLs when available (so Discord mobile shows text notifications instead of "Sent an image") and falls back to `multipart/form-data` uploads for local-only artwork, falling back to plain JSON if an upload fails. When you edit card titles, descriptions, colours, artwork toggles, or `{token}` fields in `templates.json`, the plugin reloads them on the next notification with no restart needed.
 
 You can configure the plugin inside Shoko Server Web UI, where the webhook URL stays masked and buttons let you send a test card or reset templates to defaults.
 
@@ -29,6 +29,26 @@ You can configure the plugin inside Shoko Server Web UI, where the webhook URL s
 | `VideoFileHashed` | `IVideoService.VideoFileHashed` (new files only) | Disabled | Compact file embed |
 | `VideoFileRelocated` | `IVideoService.VideoFileRelocated` | Disabled | Compact file embed |
 | `VideoFileDeleted` | `IVideoService.VideoFileDeleted` | Disabled | Compact file embed |
+
+## 📸 Notification samples
+
+ShokoDenDen populates whichever fields Shoko has metadata for and omits any empty fields automatically.
+
+| Video file detected | Video file hashed |
+| --- | --- |
+| ![Video file detected](assets/samples/video-file-detected.png) | ![Video file hashed](assets/samples/video-file-hashed.png) |
+
+| Series added |
+| --- |
+| ![Series added](assets/samples/series-added.png) |
+
+| Episode matched (minimal metadata) | Episode matched (full metadata) |
+| --- | --- |
+| ![Episode matched with minimal metadata](assets/samples/episode-matched.png) | ![Episode matched with full metadata](assets/samples/episode-matched-rich.png) |
+
+| Video file relocated | Video file deleted |
+| --- | --- |
+| ![Video file relocated](assets/samples/video-file-relocated.png) | ![Video file deleted](assets/samples/video-file-deleted.png) |
 
 ## 📦 Installation
 
