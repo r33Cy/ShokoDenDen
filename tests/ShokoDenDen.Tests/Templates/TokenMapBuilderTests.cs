@@ -809,6 +809,18 @@ public class TokenMapBuilderTests
         Assert.Equal(expectedUrl, tokens["embed.url"]);
     }
 
+    [Theory]
+    [InlineData(
+        "* Based on a fantasy isekai light novel series written by http://anidb.net/cr64951 [Tanaka Yuu] and illustrated by http://anidb.net/cr9167 [Llo].",
+        "* Based on a fantasy isekai light novel series written by Tanaka Yuu and illustrated by Llo.")]
+    [InlineData(
+        "Adapted from [https://anidb.net/anime/123 Some Anime].",
+        "Adapted from Some Anime.")]
+    public void FormatOverview_StripsBothAniDbUrlMarkupForms(string rawOverview, string expected)
+    {
+        Assert.Equal(expected, TokenMapBuilder.FormatOverview(rawOverview));
+    }
+
     [Fact]
     public void BuildMethods_WithNullArgs_ThrowArgumentNullException()
     {

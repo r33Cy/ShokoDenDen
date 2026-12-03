@@ -55,7 +55,7 @@ public sealed partial class TokenMapBuilder
     private readonly ILogger<TokenMapBuilder>? _logger;
     private readonly ConcurrentDictionary<string, byte> _loggedInvalidBaseUrls = new(StringComparer.OrdinalIgnoreCase);
 
-    [GeneratedRegex(@"\[https?://\S+\s+([^\]]+)\]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\[https?://\S+\s+([^\]]+)\]|https?://\S+\s+\[([^\]]+)\]", RegexOptions.CultureInvariant)]
     private static partial Regex AniDbUrlMarkupRegex();
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
@@ -754,7 +754,7 @@ public sealed partial class TokenMapBuilder
         if (string.IsNullOrWhiteSpace(rawOverview))
             return null;
 
-        var stripped = AniDbUrlMarkupRegex().Replace(rawOverview, "$1");
+        var stripped = AniDbUrlMarkupRegex().Replace(rawOverview, "$1$2");
         var normalised = WhitespaceRegex().Replace(stripped, " ").Trim();
         if (string.IsNullOrEmpty(normalised))
             return null;
