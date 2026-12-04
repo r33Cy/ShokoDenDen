@@ -14,21 +14,27 @@ ShokoDenDen is a background notification plugin for Shoko Server v6 (`.NET 10.0`
 
 ShokoDenDen places incoming library events into a bounded `256`-item channel and delivers them sequentially in the background, backing off when Discord returns `429 Retry-After`.
 
-Matched episodes, matched movies, newly added series, and failed matches (Manual Interaction Needed) each have their own layout in `templates.json`. Poster and backdrop artwork uses Shoko's remote HTTPS image URLs when available (so Discord mobile shows text notifications instead of "Sent an image") and falls back to `multipart/form-data` uploads for local-only artwork, falling back to plain JSON if an upload fails. When you edit card titles, descriptions, colours, artwork toggles, or `{token}` fields in `templates.json`, the plugin reloads them on the next notification with no restart needed.
+Matched episodes, matched movies, batched episodes, newly added series, and failed matches (Manual Interaction Needed) each have their own layout in `templates.json`. Poster and backdrop artwork uses Shoko's remote HTTPS image URLs when available (so Discord mobile shows text notifications instead of "Sent an image") and falls back to `multipart/form-data` uploads for local-only artwork, falling back to plain JSON if an upload fails. When you edit card titles, descriptions, colours, artwork toggles, or `{token}` fields in `templates.json`, the plugin reloads them on the next notification with no restart needed.
 
-You can configure the plugin inside Shoko Server Web UI, where the webhook URL stays masked and buttons let you send a test card or reset templates to defaults.
+Episode batching is off by default. Turn it on and episodes matched for the same series within a short window are rolled into one summary card with the episode range, total size, release groups, and qualities, so a season import doesn't post one embed per file.
+
+You can configure the plugin inside Shoko Server Web UI, where the webhook URL stays masked and buttons let you send a test card or reset templates to defaults. A Templates tab lets you edit every card visually or as raw JSON and shows a live Discord preview as you type.
 
 ## 📡 Supported events
 
 | Setting | Shoko Event | Default | Notification Card |
 | --- | --- | --- | --- |
-| `ReleaseSaved` | `IVideoReleaseService.ReleaseSaved` | Enabled | Episode Matched or Movie Matched (templated) |
+| `ReleaseSaved` | `IVideoReleaseService.ReleaseSaved` | Enabled | Episode Matched, Movie Matched, or Episodes Batched (templated) |
 | `MappingFailed` | `IVideoReleaseService.SearchCompleted` (`!IsSuccessful && !IsCancelled`) | Enabled | Manual Interaction Needed (templated) |
 | `SeriesAdded` | `IMetadataService.SeriesAdded` (`IShokoSeries`) | Disabled | Series Added (templated) |
+| `SeriesRemoved` | `IMetadataService.SeriesRemoved` (`IShokoSeries`) | Disabled | Compact Series Removed embed |
+| `ReleaseDeleted` | `IVideoReleaseService.ReleaseDeleted` (skips re-match replacements) | Disabled | Compact Release Deleted embed |
 | `VideoFileDetected` | `IVideoService.VideoFileDetected` | Disabled | Compact file embed |
 | `VideoFileHashed` | `IVideoService.VideoFileHashed` (new files only) | Disabled | Compact file embed |
 | `VideoFileRelocated` | `IVideoService.VideoFileRelocated` | Disabled | Compact file embed |
 | `VideoFileDeleted` | `IVideoService.VideoFileDeleted` | Disabled | Compact file embed |
+
+Episodes Batched cards only appear when Episode Batching is enabled (see Configuration below). Movies are never batched.
 
 ## 📸 Notification samples
 
@@ -111,10 +117,23 @@ Once ShokoDenDen is enabled in Plugin Management, open Settings in Shoko Server 
 - Shoko Web UI Base URL sets the optional base address of your Shoko Web UI (such as `https://shoko.example.com` or `http://10.0.0.32:8111/webui`) so embed titles link back to Shoko. Non-empty values must be valid HTTP or HTTPS URLs, and trailing `/webui` segments are handled without doubling.
 - Instance Name sets an optional author label at the top of embeds and defaults to `ShokoDenDen`.
 - Enabled Events toggles which Shoko Server events send notifications.
+- Episode Batching rolls matched episodes for the same series into one Episodes Batched card. It's off by default.
+  - Debounce Window (`5` to `300` seconds, default `15`) is how long to wait for another episode of the same series. Each new episode restarts the wait.
+  - Max Wait (`5` to `600` seconds, default `60`) is the longest a batch can stay open, counted from its first episode. It can't be shorter than the debounce window.
+  - Minimum Batch Size (`2` to `50`, default `2`): batches smaller than this are sent as normal Episode Matched cards.
+  - A batch is sent straight away once it reaches 50 episodes, and anything still waiting is sent when Shoko Server shuts down.
 - Test Webhook sends a sample Episode Matched card using your active `templates.json`, Instance Name, and Shoko Web UI Base URL.
-- Reset Templates to Defaults restores `templates.json` to the built-in card layouts.
 
 After saving your Discord Webhook URL, use Test Webhook to preview your `templates.json` layout in Discord without waiting for a library event.
+
+### 🖌️ Templates tab
+
+The Templates tab edits `templates.json` without leaving Shoko Web UI. You'll need an administrator account.
+
+- Pick any of the five cards and edit it in the Visual editor (title, description, colour picker, poster and backdrop toggles, and a field list you can add to, remove from, and reorder) or switch to Raw JSON. Both views stay in sync.
+- The Token Reference lists every `{token}` by category. Click one to insert it at the cursor in the last template input you edited, or to copy it if you haven't picked an input yet.
+- The Live Preview redraws the card on every edit using realistic sample values and your Instance Name, and hides fields whose tokens would come out empty, as the real notification does.
+- Save Templates checks colours and fields before writing the file, Discard Changes reverts unsaved edits, and Reset Templates to Defaults restores the built-in layouts after you confirm. Resetting overwrites all your custom cards.
 
 ## 🎨 Custom templates
 
@@ -124,15 +143,16 @@ On the first notification or Test Webhook click, ShokoDenDen creates a default t
 <ConfigurationsPath>/7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74/templates.json
 ```
 
-The plugin checks the file's last-modified time and reloads it on the next notification. When the file is unreadable or contains invalid JSON, ShokoDenDen logs a warning and keeps using its last valid templates.
+You can edit it from the Templates tab or directly on disk. The plugin checks the file's last-modified time and reloads it on the next notification. When the file is unreadable or contains invalid JSON, ShokoDenDen logs a warning and keeps using its last valid templates.
 
-The file configures four cards: `EpisodeMatched`, `MovieMatched`, `SeriesAdded`, and `ManualInteractionNeeded`. Colours accept `#RRGGBB`, `#RGB`, `0xRRGGBB`, bare 6-digit hex, or decimal RGB integers from `0` to `16777215`. `ShowPoster` and `ShowBackdrop` control thumbnail and main image attachments, and local artwork files larger than 4 MB are skipped. Fields whose `{token}` placeholders all evaluate empty are dropped, and rendered embeds are truncated when needed to fit Discord's character and field limits.
+The file configures five cards: `EpisodeMatched`, `MovieMatched`, `EpisodesBatched`, `SeriesAdded`, and `ManualInteractionNeeded`. If your `templates.json` came from an older version without `EpisodesBatched`, the default batch card is added on load and your other cards are left alone. Colours accept `#RRGGBB`, `#RGB`, `0xRRGGBB`, bare 6-digit hex, or decimal RGB integers from `0` to `16777215`. `ShowPoster` and `ShowBackdrop` control thumbnail and main image attachments, and local artwork files larger than 4 MB are skipped. Fields whose `{token}` placeholders all evaluate empty are dropped, and rendered embeds are truncated when needed to fit Discord's character and field limits.
 
 ### 🏷️ Available tokens
 
 - Embed: `{embed.title}`, `{embed.status}`, `{embed.url}`
 - Series: `{series.title}`, `{series.year}`, `{series.type}`, `{series.overview}`, `{series.rating}`, `{series.genres}`
 - Episode and TMDB: `{episode.code}`, `{episode.title}`, `{episode.overview}`, `{episode.air_date}`, `{tmdb.season}`, `{tmdb.episode}`, `{tmdb.season_padded}`, `{tmdb.episode_padded}`
+- Batch (`EpisodesBatched` only): `{batch.count}` (such as `12`), `{batch.episodes}` (a compressed range such as `E01–E05, E07, S01`, where `S` marks specials), `{batch.total_size}` (such as `14.8 GB`), `{batch.groups}`, `{batch.qualities}`
 - Media: `{media.source}`, `{media.resolution}`, `{media.hdr}`, `{media.quality}`, `{media.video_codec}`, `{media.audio_codec}`, `{media.audio_channels}`, `{media.codecs}`, `{media.languages}`, `{media.subtitles}`
 - Release and file: `{release.group}`, `{release.provider}`, `{release.filename}`, `{release.code_block}`, `{file.name}`, `{file.path}`, `{file.size}`, `{file.ed2k}`
 - Links and errors: `{links}`, `{link.anidb}`, `{link.tmdb}`, `{link.mal}`, `{link.imdb}`, `{error.message}`

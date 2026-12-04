@@ -1,6 +1,6 @@
 # ADR-0004: Embedded Plugin Configuration View for Shoko Web UI
 
-- **Status**: Accepted (amends [ADR-0002](0002-local-json-settings-via-application-paths.md))
+- **Status**: Accepted (amends [ADR-0002](0002-local-json-settings-via-application-paths.md); amended by [ADR-0005](0005-episode-batching-and-template-editor.md), which adds admin-authorised template endpoints)
 - **Date**: 2026-12-02
 
 ## Context
