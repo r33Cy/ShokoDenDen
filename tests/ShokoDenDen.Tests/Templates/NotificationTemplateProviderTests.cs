@@ -226,6 +226,107 @@ public class NotificationTemplateProviderTests
         }
     }
 
+    [Fact]
+    public void GetTemplates_WhenMissing_IncludesEpisodesBatchedDefaults()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            var provider = new NotificationTemplateProvider(filePath, new CapturingLogger<NotificationTemplateProvider>());
+
+            var templates = provider.GetTemplates();
+
+            Assert.NotNull(templates.EpisodesBatched);
+            Assert.Equal("{embed.title}", templates.EpisodesBatched.Title);
+            Assert.Equal("{embed.status}", templates.EpisodesBatched.Description);
+            Assert.Equal("#57F287", templates.EpisodesBatched.Color);
+            Assert.True(templates.EpisodesBatched.ShowPoster);
+            Assert.True(templates.EpisodesBatched.ShowBackdrop);
+            Assert.Equal(6, templates.EpisodesBatched.Fields.Count);
+            Assert.Equal("Overview", templates.EpisodesBatched.Fields[0].Name);
+            Assert.Equal("{series.overview}", templates.EpisodesBatched.Fields[0].Value);
+            Assert.False(templates.EpisodesBatched.Fields[0].Inline);
+            Assert.Equal("Episodes", templates.EpisodesBatched.Fields[1].Name);
+            Assert.Equal("{batch.episodes}", templates.EpisodesBatched.Fields[1].Value);
+            Assert.True(templates.EpisodesBatched.Fields[1].Inline);
+            Assert.Equal("Total Size", templates.EpisodesBatched.Fields[2].Name);
+            Assert.Equal("{batch.total_size}", templates.EpisodesBatched.Fields[2].Value);
+            Assert.True(templates.EpisodesBatched.Fields[2].Inline);
+            Assert.Equal("Quality", templates.EpisodesBatched.Fields[3].Name);
+            Assert.Equal("{batch.qualities}", templates.EpisodesBatched.Fields[3].Value);
+            Assert.True(templates.EpisodesBatched.Fields[3].Inline);
+            Assert.Equal("Groups", templates.EpisodesBatched.Fields[4].Name);
+            Assert.Equal("{batch.groups}", templates.EpisodesBatched.Fields[4].Value);
+            Assert.True(templates.EpisodesBatched.Fields[4].Inline);
+            Assert.Equal("Links", templates.EpisodesBatched.Fields[5].Name);
+            Assert.Equal("{links}", templates.EpisodesBatched.Fields[5].Value);
+            Assert.False(templates.EpisodesBatched.Fields[5].Inline);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GetTemplates_LegacyFourCardTemplatesJson_BackfillsEpisodesBatchedWithoutOverwritingUserEdits()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            File.WriteAllText(filePath, """
+                {
+                  "EpisodeMatched": {
+                    "Title": "Custom Episode Title",
+                    "Color": "#123456",
+                    "ShowPoster": false,
+                    "ShowBackdrop": false,
+                    "Fields": [
+                      { "Name": "Custom", "Value": "{episode.code}", "Inline": true }
+                    ]
+                  },
+                  "MovieMatched": {
+                    "Title": "Custom Movie",
+                    "Color": "#654321",
+                    "Fields": []
+                  },
+                  "SeriesAdded": {
+                    "Title": "Custom Series",
+                    "Color": "#ABCDEF",
+                    "Fields": []
+                  },
+                  "ManualInteractionNeeded": {
+                    "Title": "Custom Manual",
+                    "Color": "#FEDCBA",
+                    "Fields": []
+                  }
+                }
+                """);
+
+            var provider = new NotificationTemplateProvider(filePath, new CapturingLogger<NotificationTemplateProvider>());
+            var loaded = provider.GetTemplates();
+
+            Assert.Equal("Custom Episode Title", loaded.EpisodeMatched.Title);
+            Assert.Equal("#123456", loaded.EpisodeMatched.Color);
+            Assert.Single(loaded.EpisodeMatched.Fields);
+            Assert.Equal("Custom Movie", loaded.MovieMatched.Title);
+            Assert.Equal("Custom Series", loaded.SeriesAdded.Title);
+            Assert.Equal("Custom Manual", loaded.ManualInteractionNeeded.Title);
+
+            Assert.NotNull(loaded.EpisodesBatched);
+            Assert.Equal("{embed.title}", loaded.EpisodesBatched.Title);
+            Assert.Equal("{embed.status}", loaded.EpisodesBatched.Description);
+            Assert.Equal("#57F287", loaded.EpisodesBatched.Color);
+            Assert.Equal(6, loaded.EpisodesBatched.Fields.Count);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
     private sealed class StubApplicationPaths(string configurationsPath) : IApplicationPaths
     {
         public string ApplicationPath => configurationsPath;

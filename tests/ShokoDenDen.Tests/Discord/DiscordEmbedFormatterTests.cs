@@ -464,6 +464,49 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
+    public void FormatEpisodesBatched_Templated_UsesEpisodesBatchedTemplateAndAttachesSeriesArtwork()
+    {
+        var seriesPoster = StubImage("/cache/batch-poster.jpg", "image/jpeg", isAvailable: true);
+        var seriesBackdrop = StubImage("/cache/batch-backdrop.png", "image/png", isAvailable: true);
+        var templates = NotificationTemplateSet.CreateDefaults();
+        var tokens = new Dictionary<string, string?>
+        {
+            ["embed.title"] = "Frieren (2023)",
+            ["embed.status"] = "5 Episodes Matched",
+            ["embed.url"] = "https://shoko.example.com/webui/collection/series/42",
+            ["series.overview"] = "An elven mage reflects on mortality.",
+            ["batch.episodes"] = "E01\u2013E05",
+            ["batch.total_size"] = "7.2 GB",
+            ["batch.qualities"] = "BluRay-1080p",
+            ["batch.groups"] = "SubsPlease",
+            ["links"] = "[AniDB](https://anidb.net/anime/17617)",
+        };
+
+        var envelope = DiscordEmbedFormatter.FormatEpisodesBatched(
+            templates,
+            tokens,
+            "My Shoko",
+            seriesPoster,
+            seriesBackdrop);
+
+        var embed = Assert.Single(envelope.Payload.Embeds!);
+        Assert.Equal("Frieren (2023)", embed.Title);
+        Assert.Equal("5 Episodes Matched", embed.Description);
+        Assert.Equal("https://shoko.example.com/webui/collection/series/42", embed.Url);
+        Assert.Equal(0x57F287, embed.Color);
+        Assert.Equal("My Shoko", embed.Author?.Name);
+        Assert.Equal("attachment://poster.jpg", embed.Thumbnail?.Url);
+        Assert.Equal("attachment://backdrop.png", embed.Image?.Url);
+        AssertField(embed, "Overview", "An elven mage reflects on mortality.", expectedInline: false);
+        AssertField(embed, "Episodes", "E01\u2013E05", expectedInline: true);
+        AssertField(embed, "Total Size", "7.2 GB", expectedInline: true);
+        AssertField(embed, "Quality", "BluRay-1080p", expectedInline: true);
+        AssertField(embed, "Groups", "SubsPlease", expectedInline: true);
+        AssertField(embed, "Links", "[AniDB](https://anidb.net/anime/17617)", expectedInline: false);
+        Assert.Equal(2, envelope.Attachments.Count);
+    }
+
+    [Fact]
     public void TestNotification_Templated_RendersSampleTokensThroughEpisodeMatchedTemplate()
     {
         var templates = NotificationTemplateSet.CreateDefaults();

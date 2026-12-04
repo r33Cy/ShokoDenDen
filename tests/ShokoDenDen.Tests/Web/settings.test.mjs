@@ -436,3 +436,44 @@ test('HTTP 401/403 switches to auth panel and setupIframeAutoResize respects emb
   assert.equal(standaloneHarness.byId.get('auth-panel').classList.contains('hidden'), false);
   assert.equal(standaloneHarness.documentElement.classList.contains('embedded-autoresize'), false);
 });
+
+test('saving settings preserves existing Batching configuration in PUT payload', async () => {
+  const configId = '7220f170-c9ef-55b8-ab27-d82ef204acc5';
+  const savedPayloads = [];
+  const batchingConfig = {
+    Enabled: true,
+    WindowSeconds: 20,
+    MaxWaitSeconds: 90,
+    MinimumBatchSize: 3,
+  };
+
+  const harness = createHarness({
+    fetchHandler: (url, options) => {
+      if (url.endsWith(`/Configuration/${configId}`) && options.method === 'PUT') {
+        savedPayloads.push(JSON.parse(options.body));
+        return jsonResponse({});
+      }
+      if (url.includes('/Configuration?pluginID=')) {
+        return jsonResponse([{ ID: configId }]);
+      }
+      return jsonResponse({
+        DiscordWebhookUrl: null,
+        InstanceName: 'Initial',
+        EnabledEvents: { ReleaseSaved: true },
+        Batching: batchingConfig,
+      });
+    },
+  });
+
+  await harness.flush();
+
+  const { byId } = harness;
+  byId.get('instance-name').value = 'Updated';
+  byId.get('instance-name').dispatchEvent({ type: 'input' });
+  byId.get('settings-form').dispatchEvent({ type: 'submit' });
+  await harness.flush();
+
+  assert.equal(savedPayloads.length, 1);
+  assert.equal(savedPayloads[0].InstanceName, 'Updated');
+  assert.deepEqual(savedPayloads[0].Batching, batchingConfig);
+});

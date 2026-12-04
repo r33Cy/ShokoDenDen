@@ -116,6 +116,17 @@ public class ShokoDenDenPluginTests
         Assert.Same(tokenMapBuilder1, tokenMapBuilder2);
     }
 
+    [Fact]
+    public void RegisterServices_RegistersSystemTimeProvider()
+    {
+        var services = new ServiceCollection();
+
+        ShokoDenDenPlugin.RegisterServices(services, null!);
+
+        using var provider = services.BuildServiceProvider();
+        Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
+    }
+
     private class StubProxy : DispatchProxy
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>

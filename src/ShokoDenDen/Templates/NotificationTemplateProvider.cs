@@ -138,11 +138,13 @@ public sealed class NotificationTemplateProvider
 
         loaded.EpisodeMatched ??= defaults.EpisodeMatched;
         loaded.MovieMatched ??= defaults.MovieMatched;
+        loaded.EpisodesBatched ??= defaults.EpisodesBatched;
         loaded.SeriesAdded ??= defaults.SeriesAdded;
         loaded.ManualInteractionNeeded ??= defaults.ManualInteractionNeeded;
 
         loaded.EpisodeMatched.Fields ??= [];
         loaded.MovieMatched.Fields ??= [];
+        loaded.EpisodesBatched.Fields ??= [];
         loaded.SeriesAdded.Fields ??= [];
         loaded.ManualInteractionNeeded.Fields ??= [];
 

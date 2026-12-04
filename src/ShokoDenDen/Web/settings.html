@@ -656,12 +656,16 @@
           enabledEvents[def.key] = Boolean(cb && cb.checked);
         }
 
-        return {
+        const payload = {
           DiscordWebhookUrl: discordWebhookUrl,
           ShokoWebUiBaseUrl: els.webUiBaseUrl.value.trim() || null,
           InstanceName: els.instanceName.value.trim() || null,
           EnabledEvents: enabledEvents
         };
+        if (state.loadedConfig && state.loadedConfig.Batching) {
+          payload.Batching = state.loadedConfig.Batching;
+        }
+        return payload;
       }
 
       function normalizeForComparison(cfg) {

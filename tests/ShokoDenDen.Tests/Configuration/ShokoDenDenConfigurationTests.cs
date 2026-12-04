@@ -49,6 +49,89 @@ public class ShokoDenDenConfigurationTests : IDisposable
         Assert.False(config.EnabledEvents.VideoFileRelocated);
         Assert.False(config.EnabledEvents.VideoFileDeleted);
         Assert.False(config.EnabledEvents.SeriesAdded);
+        Assert.NotNull(config.Batching);
+        Assert.False(config.Batching.Enabled);
+        Assert.Equal(15, config.Batching.WindowSeconds);
+        Assert.Equal(60, config.Batching.MaxWaitSeconds);
+        Assert.Equal(2, config.Batching.MinimumBatchSize);
+    }
+
+    [Theory]
+    [InlineData(5, 5, 2)]
+    [InlineData(15, 60, 2)]
+    [InlineData(300, 600, 50)]
+    public void Validate_BatchingWithinBounds_ReturnsNoErrors(int windowSeconds, int maxWaitSeconds, int minimumBatchSize)
+    {
+        var config = new ShokoDenDenConfiguration
+        {
+            Batching = new ShokoDenDenConfiguration.BatchingConfiguration
+            {
+                Enabled = true,
+                WindowSeconds = windowSeconds,
+                MaxWaitSeconds = maxWaitSeconds,
+                MinimumBatchSize = minimumBatchSize,
+            },
+        };
+
+        var errors = ShokoDenDenConfiguration.Validate(config, null!, null!);
+
+        Assert.Empty(errors);
+    }
+
+    [Theory]
+    [InlineData(4, 60, 2, "Batching.WindowSeconds")]
+    [InlineData(301, 600, 2, "Batching.WindowSeconds")]
+    [InlineData(15, 4, 2, "Batching.MaxWaitSeconds")]
+    [InlineData(15, 601, 2, "Batching.MaxWaitSeconds")]
+    [InlineData(30, 20, 2, "Batching.MaxWaitSeconds")]
+    [InlineData(15, 60, 1, "Batching.MinimumBatchSize")]
+    [InlineData(15, 60, 51, "Batching.MinimumBatchSize")]
+    public void Validate_BatchingOutOfRange_ReturnsExpectedFieldError(
+        int windowSeconds,
+        int maxWaitSeconds,
+        int minimumBatchSize,
+        string expectedKey)
+    {
+        var config = new ShokoDenDenConfiguration
+        {
+            Batching = new ShokoDenDenConfiguration.BatchingConfiguration
+            {
+                Enabled = true,
+                WindowSeconds = windowSeconds,
+                MaxWaitSeconds = maxWaitSeconds,
+                MinimumBatchSize = minimumBatchSize,
+            },
+        };
+
+        var errors = ShokoDenDenConfiguration.Validate(config, null!, null!);
+
+        Assert.True(errors.ContainsKey(expectedKey));
+    }
+
+    [Fact]
+    public void Deserialize_LegacyV1ConfigurationWithoutBatching_PopulatesDefaultsAndValidates()
+    {
+        const string legacyJson = """
+            {
+              "DiscordWebhookUrl": "https://discord.com/api/webhooks/123456789012345678/secret-token-value",
+              "ShokoWebUiBaseUrl": "https://shoko.example.com",
+              "InstanceName": "My Shoko",
+              "EnabledEvents": {
+                "ReleaseSaved": true,
+                "MappingFailed": true
+              }
+            }
+            """;
+
+        var config = JsonSerializer.Deserialize<ShokoDenDenConfiguration>(legacyJson);
+
+        Assert.NotNull(config);
+        Assert.NotNull(config.Batching);
+        Assert.False(config.Batching.Enabled);
+        Assert.Equal(15, config.Batching.WindowSeconds);
+        Assert.Equal(60, config.Batching.MaxWaitSeconds);
+        Assert.Equal(2, config.Batching.MinimumBatchSize);
+        Assert.Empty(ShokoDenDenConfiguration.Validate(config, null!, null!));
     }
 
     [Fact]

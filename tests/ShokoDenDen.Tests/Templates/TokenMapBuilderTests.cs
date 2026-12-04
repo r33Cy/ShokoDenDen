@@ -17,6 +17,7 @@ using Shoko.Abstractions.Video.Release;
 using Shoko.Abstractions.Web;
 using Shoko.Abstractions.Web.Enums;
 using Shoko.Abstractions.Web.Services;
+using ShokoDenDen.Discord;
 using ShokoDenDen.Templates;
 
 namespace ShokoDenDen.Tests.Templates;
@@ -829,6 +830,82 @@ public class TokenMapBuilderTests
         Assert.Throws<ArgumentNullException>(() => builder.BuildForReleaseSaved(null!));
         Assert.Throws<ArgumentNullException>(() => builder.BuildForSeriesAdded(null!));
         Assert.Throws<ArgumentNullException>(() => builder.BuildForMappingFailed(null!));
+        Assert.Throws<ArgumentNullException>(() => builder.BuildForEpisodesBatched(null!));
+    }
+
+    [Fact]
+    public void BuildForEpisodesBatched_CompressesRangesDeduplicatesMetadataAndCopiesSeriesTokens()
+    {
+        var webUi = CreateWebUiService("/webui", new Dictionary<WebUILinkType, string>
+        {
+            [WebUILinkType.Series] = "/collection/series/{seriesID}",
+        });
+        var builder = new TokenMapBuilder(webUiService: webUi);
+        var seriesTokens = new Dictionary<string, string?>
+        {
+            ["series.title"] = "Frieren: Beyond Journey's End",
+            ["series.year"] = "2023",
+            ["series.type"] = "TV",
+            ["series.overview"] = "An elven mage reflects on mortality.",
+            ["series.rating"] = "9.1",
+            ["series.genres"] = "Adventure, Fantasy",
+            ["link.anidb"] = "[AniDB](https://anidb.net/anime/17617)",
+            ["links"] = "[AniDB](https://anidb.net/anime/17617)",
+        };
+        var dummyEnvelope = new NotificationEnvelope(new DiscordWebhookPayload());
+
+        // Out-of-order arrivals with duplicate episode, special, multiple groups/qualities.
+        var items = new List<EpisodeBatchItem>
+        {
+            new(42, [(EpisodeType.Episode, 3)], 1_073_741_824L, "SubsPlease", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope),
+            new(42, [(EpisodeType.Special, 1)], 536_870_912L, "Erai-raws", "WEB-1080p", seriesTokens, null, null, dummyEnvelope),
+            new(42, [(EpisodeType.Episode, 1), (EpisodeType.Episode, 2)], 2_147_483_648L, "SubsPlease", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope),
+            new(42, [(EpisodeType.Episode, 5), (EpisodeType.Episode, 7)], 1_073_741_824L, "judas", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope),
+            new(42, [(EpisodeType.Episode, 4)], 536_870_912L, null, "WEB-1080p", seriesTokens, null, null, dummyEnvelope),
+        };
+
+        var tokens = builder.BuildForEpisodesBatched(items, "https://shoko.example.com");
+
+        Assert.Equal("Frieren: Beyond Journey's End (2023)", tokens["embed.title"]);
+        Assert.Equal("7 Episodes Matched", tokens["embed.status"]);
+        Assert.Equal("https://shoko.example.com/webui/collection/series/42", tokens["embed.url"]);
+        Assert.Equal("7", tokens["batch.count"]);
+        Assert.Equal("E01\u2013E05, E07, S01", tokens["batch.episodes"]);
+        Assert.Equal("5 GB", tokens["batch.total_size"]);
+        Assert.Equal("SubsPlease, Erai-raws, judas", tokens["batch.groups"]);
+        Assert.Equal("BluRay-1080p, WEB-1080p", tokens["batch.qualities"]);
+        Assert.Equal("An elven mage reflects on mortality.", tokens["series.overview"]);
+        Assert.Equal("[AniDB](https://anidb.net/anime/17617)", tokens["links"]);
+    }
+
+    [Fact]
+    public void BuildForEpisodesBatched_CapsLongGroupsAndQualitiesGracefully()
+    {
+        var builder = new TokenMapBuilder();
+        var dummyEnvelope = new NotificationEnvelope(new DiscordWebhookPayload());
+        var items = Enumerable.Range(1, 20)
+            .Select(i => new EpisodeBatchItem(
+                7,
+                [(EpisodeType.Episode, i)],
+                100_000,
+                $"VeryLongReleaseGroupNameNumber{i:D2}",
+                $"VeryLongQualityDescriptorNumber{i:D2}",
+                new Dictionary<string, string?> { ["series.title"] = "Long Groups Show" },
+                null,
+                null,
+                dummyEnvelope))
+            .ToList();
+
+        var tokens = builder.BuildForEpisodesBatched(items);
+
+        Assert.Equal("Long Groups Show", tokens["embed.title"]);
+        Assert.Equal("E01\u2013E20", tokens["batch.episodes"]);
+        Assert.NotNull(tokens["batch.groups"]);
+        Assert.True(tokens["batch.groups"]!.Length <= 256);
+        Assert.EndsWith("...", tokens["batch.groups"], StringComparison.Ordinal);
+        Assert.NotNull(tokens["batch.qualities"]);
+        Assert.True(tokens["batch.qualities"]!.Length <= 256);
+        Assert.EndsWith("...", tokens["batch.qualities"], StringComparison.Ordinal);
     }
 
     private static IText CreateText(string value) =>

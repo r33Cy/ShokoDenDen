@@ -50,6 +50,14 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         Description = "Choose which Shoko Server events trigger Discord notifications.")]
     public EnabledEventsConfiguration EnabledEvents { get; set; } = new();
 
+    /// <summary>
+    /// Controls per-series debounced batching for matched episode notifications.
+    /// </summary>
+    [Display(
+        Name = "Episode Batching",
+        Description = "Debounce bursts of matched episodes for the same series into a single summary notification.")]
+    public BatchingConfiguration Batching { get; set; } = new();
+
     /// <inheritdoc />
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Validate(
         ShokoDenDenConfiguration config,
@@ -72,6 +80,32 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         {
             errors[nameof(ShokoWebUiBaseUrl)] =
                 ["The Shoko Web UI Base URL must be an absolute HTTP or HTTPS URL."];
+        }
+
+        if (config.Batching is { } batching)
+        {
+            if (batching.WindowSeconds is < 5 or > 300)
+            {
+                errors[$"{nameof(Batching)}.{nameof(BatchingConfiguration.WindowSeconds)}"] =
+                    ["The batch debounce window must be between 5 and 300 seconds."];
+            }
+
+            if (batching.MaxWaitSeconds is < 5 or > 600)
+            {
+                errors[$"{nameof(Batching)}.{nameof(BatchingConfiguration.MaxWaitSeconds)}"] =
+                    ["The batch max wait ceiling must be between 5 and 600 seconds."];
+            }
+            else if (batching.MaxWaitSeconds < batching.WindowSeconds)
+            {
+                errors[$"{nameof(Batching)}.{nameof(BatchingConfiguration.MaxWaitSeconds)}"] =
+                    ["The batch max wait ceiling must be greater than or equal to the debounce window."];
+            }
+
+            if (batching.MinimumBatchSize is < 2 or > 50)
+            {
+                errors[$"{nameof(Batching)}.{nameof(BatchingConfiguration.MinimumBatchSize)}"] =
+                    ["The minimum batch size must be between 2 and 50 episodes."];
+            }
         }
 
         return errors;
@@ -207,5 +241,43 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         /// </summary>
         [Display(Name = "Series Added", Description = "Notify when a new series is added to the library.")]
         public bool SeriesAdded { get; set; } = false;
+    }
+
+    /// <summary>
+    /// Episode notification batching settings.
+    /// </summary>
+    public class BatchingConfiguration
+    {
+        /// <summary>
+        /// Enable per-series debounced batching for non-movie episode matches.
+        /// </summary>
+        [Display(
+            Name = "Enable Episode Batching",
+            Description = "Combine bursts of matched episodes for the same series into a single summary embed.")]
+        public bool Enabled { get; set; } = false;
+
+        /// <summary>
+        /// Sliding debounce window in seconds before flushing a pending series batch.
+        /// </summary>
+        [Display(
+            Name = "Debounce Window (Seconds)",
+            Description = "Wait this many seconds after the last matched episode before sending (5–300).")]
+        public int WindowSeconds { get; set; } = 15;
+
+        /// <summary>
+        /// Maximum seconds from the first matched episode in a batch before forcing a flush.
+        /// </summary>
+        [Display(
+            Name = "Max Wait (Seconds)",
+            Description = "Maximum seconds from the first episode before flushing (5–600, >= Debounce Window).")]
+        public int MaxWaitSeconds { get; set; } = 60;
+
+        /// <summary>
+        /// Minimum number of episodes required before emitting an <c>EpisodesBatched</c> summary embed.
+        /// </summary>
+        [Display(
+            Name = "Minimum Batch Size",
+            Description = "Minimum episodes needed for a batch summary; smaller counts send individually (2–50).")]
+        public int MinimumBatchSize { get; set; } = 2;
     }
 }

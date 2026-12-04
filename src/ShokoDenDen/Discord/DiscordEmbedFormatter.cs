@@ -195,6 +195,39 @@ public static class DiscordEmbedFormatter
     }
 
     /// <summary>
+    /// Formats a debounced batch of matched episodes using the <see cref="NotificationTemplateSet.EpisodesBatched"/> template.
+    /// </summary>
+    /// <param name="templates">Active notification template set.</param>
+    /// <param name="tokens">Resolved batch token dictionary.</param>
+    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <param name="posterImage">Optional series poster artwork.</param>
+    /// <param name="backdropImage">Optional series backdrop artwork.</param>
+    /// <param name="imageManager">Optional Shoko image manager used to resolve public remote artwork URLs.</param>
+    /// <returns>Notification envelope containing the rendered batch payload and optional artwork descriptors.</returns>
+    public static NotificationEnvelope FormatEpisodesBatched(
+        NotificationTemplateSet templates,
+        IReadOnlyDictionary<string, string?> tokens,
+        string? instanceName = null,
+        IImage? posterImage = null,
+        IImage? backdropImage = null,
+        IImageManager? imageManager = null)
+    {
+        ArgumentNullException.ThrowIfNull(templates);
+        ArgumentNullException.ThrowIfNull(tokens);
+        ArgumentNullException.ThrowIfNull(templates.EpisodesBatched);
+
+        var template = templates.EpisodesBatched;
+        return RenderTemplatedEnvelope(
+            template,
+            tokens,
+            instanceName,
+            ColorGreen,
+            template.ShowPoster ? posterImage : null,
+            template.ShowBackdrop ? backdropImage : null,
+            imageManager);
+    }
+
+    /// <summary>
     /// Renders a sample anime notification through the active <see cref="NotificationTemplateSet.EpisodeMatched"/> template.
     /// </summary>
     /// <param name="templates">Active notification template set.</param>

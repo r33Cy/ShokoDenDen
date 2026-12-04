@@ -655,6 +655,219 @@ public class EventSubscriberServiceTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task ReleaseSaved_WhenBatchingDisabled_DeliversEachEpisodeImmediately()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching.Enabled = false;
+        var (_, releaseProxy, _, httpHandler, _, _, service) =
+            CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var series = StubWith<IShokoSeries>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoSeries.LocalID)] = 42,
+                [nameof(IShokoSeries.Title)] = "Frieren",
+                [nameof(IShokoSeries.Type)] = AnimeType.TV,
+            });
+            var ep1 = StubWith<IShokoEpisode>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoEpisode.Type)] = EpisodeType.Episode,
+                [nameof(IShokoEpisode.EpisodeNumber)] = 1,
+                [nameof(IShokoEpisode.Title)] = "The Journey's End",
+            });
+            var video = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.Series)] = new IShokoSeries[] { series },
+                [nameof(IVideo.Episodes)] = new IShokoEpisode[] { ep1 },
+            });
+
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = video,
+                ReleaseInfo = Stub<IReleaseInfo>(),
+            });
+
+            await httpHandler.WaitForRequestCountAsync(1);
+            Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ReleaseSaved_WhenBatchingEnabled_DebouncesNonMovieEpisodesIntoSingleBatchEmbed()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching.Enabled = true;
+        config.Batching.WindowSeconds = 15;
+        config.Batching.MaxWaitSeconds = 60;
+        config.Batching.MinimumBatchSize = 2;
+
+        var (_, releaseProxy, _, httpHandler, _, _, service) =
+            CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var series = StubWith<IShokoSeries>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoSeries.LocalID)] = 42,
+                [nameof(IShokoSeries.Title)] = "Frieren",
+                [nameof(IShokoSeries.Type)] = AnimeType.TV,
+            });
+
+            for (var epNum = 1; epNum <= 3; epNum++)
+            {
+                var episode = StubWith<IShokoEpisode>(new Dictionary<string, object?>
+                {
+                    [nameof(IShokoEpisode.Type)] = EpisodeType.Episode,
+                    [nameof(IShokoEpisode.EpisodeNumber)] = epNum,
+                    [nameof(IShokoEpisode.Title)] = $"Episode {epNum}",
+                });
+                var video = StubWith<IVideo>(new Dictionary<string, object?>
+                {
+                    [nameof(IVideo.Series)] = new IShokoSeries[] { series },
+                    [nameof(IVideo.Episodes)] = new IShokoEpisode[] { episode },
+                    [nameof(IVideo.Size)] = 1_073_741_824L,
+                });
+
+                releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+                {
+                    Video = video,
+                    ReleaseInfo = Stub<IReleaseInfo>(),
+                });
+            }
+
+            Assert.Empty(httpHandler.Deliveries);
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var delivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("Frieren", delivery.Title);
+            Assert.Equal("3 Episodes Matched", delivery.Description);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ReleaseSaved_WhenBatchingEnabled_BypassesMoviesAndMissingSeriesId()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching.Enabled = true;
+        config.Batching.WindowSeconds = 15;
+        config.Batching.MaxWaitSeconds = 60;
+        config.Batching.MinimumBatchSize = 2;
+
+        var (_, releaseProxy, _, httpHandler, _, _, service) =
+            CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var movieSeries = StubWith<IShokoSeries>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoSeries.LocalID)] = 100,
+                [nameof(IShokoSeries.Title)] = "Spirited Away",
+                [nameof(IShokoSeries.Type)] = AnimeType.Movie,
+            });
+            var movieVideo = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.Series)] = new IShokoSeries[] { movieSeries },
+            });
+            var orphanVideo = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.EarliestKnownName)] = "orphan.mkv",
+            });
+
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = movieVideo,
+                ReleaseInfo = Stub<IReleaseInfo>(),
+            });
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = orphanVideo,
+                ReleaseInfo = Stub<IReleaseInfo>(),
+            });
+
+            await httpHandler.WaitForRequestCountAsync(2);
+            Assert.Equal(["Movie Matched", "Episode Matched"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task StopAsync_WhenBatchingEnabled_FlushesPendingBatchBeforeShutdown()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching.Enabled = true;
+        config.Batching.WindowSeconds = 15;
+        config.Batching.MaxWaitSeconds = 60;
+        config.Batching.MinimumBatchSize = 2;
+
+        var (_, releaseProxy, _, httpHandler, _, _, service) =
+            CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var series = StubWith<IShokoSeries>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoSeries.LocalID)] = 77,
+                [nameof(IShokoSeries.Title)] = "Shutdown Series",
+                [nameof(IShokoSeries.Type)] = AnimeType.TV,
+            });
+
+            for (var epNum = 1; epNum <= 2; epNum++)
+            {
+                var episode = StubWith<IShokoEpisode>(new Dictionary<string, object?>
+                {
+                    [nameof(IShokoEpisode.Type)] = EpisodeType.Episode,
+                    [nameof(IShokoEpisode.EpisodeNumber)] = epNum,
+                });
+                var video = StubWith<IVideo>(new Dictionary<string, object?>
+                {
+                    [nameof(IVideo.Series)] = new IShokoSeries[] { series },
+                    [nameof(IVideo.Episodes)] = new IShokoEpisode[] { episode },
+                });
+                releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+                {
+                    Video = video,
+                    ReleaseInfo = Stub<IReleaseInfo>(),
+                });
+            }
+
+            Assert.Empty(httpHandler.Deliveries);
+            await service.StopAsync(CancellationToken.None);
+
+            var delivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("2 Episodes Matched", delivery.Description);
+        }
+        finally
+        {
+            service.Dispose();
+        }
+    }
+
     private static ShokoDenDenConfiguration AllEventsEnabledConfig() => new()
     {
         DiscordWebhookUrl = ValidWebhookUrl,
@@ -679,7 +892,8 @@ public class EventSubscriberServiceTests : IDisposable
         NotificationTemplateProvider TemplateProvider,
         EventSubscriberService Service) CreateHarness(
             Func<ShokoDenDenConfiguration> getConfig,
-            IImageManager? imageManager = null)
+            IImageManager? imageManager = null,
+            TimeProvider? timeProvider = null)
     {
         var (videoProxy, videoService) = CreateEventProxy<IVideoService>();
         var (releaseProxy, releaseService) = CreateEventProxy<IVideoReleaseService>();
@@ -712,7 +926,8 @@ public class EventSubscriberServiceTests : IDisposable
             tokenMapBuilder,
             webhookClient,
             logger,
-            imageManager);
+            imageManager,
+            timeProvider);
 
         return (videoProxy, releaseProxy, metadataProxy, httpHandler, logger, templateProvider, service);
     }

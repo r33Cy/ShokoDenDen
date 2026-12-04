@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace ShokoDenDen.Templates;
 
 /// <summary>
-/// Declarative layout definitions for the four primary ShokoDenDen notification cards.
+/// Declarative layout definitions for the ShokoDenDen notification cards.
 /// </summary>
 public sealed class NotificationTemplateSet
 {
@@ -18,6 +18,11 @@ public sealed class NotificationTemplateSet
     /// Template used when a release is matched for a movie entry.
     /// </summary>
     public NotificationTemplate MovieMatched { get; set; } = CreateMediaMatchedDefault("{series.overview}");
+
+    /// <summary>
+    /// Template used when multiple matched episodes for a series are combined into one batched summary.
+    /// </summary>
+    public NotificationTemplate EpisodesBatched { get; set; } = CreateEpisodesBatchedDefault();
 
     /// <summary>
     /// Template used when a new series or movie is added to Shoko.
@@ -54,6 +59,24 @@ public sealed class NotificationTemplateSet
             new() { Name = "Subtitles", Value = "{media.subtitles}", Inline = true },
             new() { Name = "Links", Value = "{links}", Inline = false },
             new() { Name = "Release", Value = "{release.code_block}", Inline = false },
+        ],
+    };
+
+    private static NotificationTemplate CreateEpisodesBatchedDefault() => new()
+    {
+        Title = "{embed.title}",
+        Description = "{embed.status}",
+        Color = "#57F287",
+        ShowPoster = true,
+        ShowBackdrop = true,
+        Fields =
+        [
+            new() { Name = "Overview", Value = "{series.overview}", Inline = false },
+            new() { Name = "Episodes", Value = "{batch.episodes}", Inline = true },
+            new() { Name = "Total Size", Value = "{batch.total_size}", Inline = true },
+            new() { Name = "Quality", Value = "{batch.qualities}", Inline = true },
+            new() { Name = "Groups", Value = "{batch.groups}", Inline = true },
+            new() { Name = "Links", Value = "{links}", Inline = false },
         ],
     };
 

@@ -2,6 +2,7 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Config;
+using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Events;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Metadata.Shoko;
@@ -30,6 +31,7 @@ public sealed class EventSubscriberService : BackgroundService
     private readonly DiscordWebhookClient _discordWebhookClient;
     private readonly ILogger<EventSubscriberService> _logger;
     private readonly Channel<NotificationEnvelope> _channel;
+    private readonly NotificationBatcher _batcher;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="EventSubscriberService"/> class.
@@ -43,6 +45,7 @@ public sealed class EventSubscriberService : BackgroundService
     /// <param name="discordWebhookClient">Discord webhook delivery client.</param>
     /// <param name="logger">Logger instance.</param>
     /// <param name="imageManager">Optional Shoko image manager used to resolve public remote artwork URLs.</param>
+    /// <param name="timeProvider">Optional time provider for batching timers (defaults to <see cref="TimeProvider.System"/>).</param>
     public EventSubscriberService(
         IVideoService videoService,
         IVideoReleaseService videoReleaseService,
@@ -52,7 +55,8 @@ public sealed class EventSubscriberService : BackgroundService
         TokenMapBuilder tokenMapBuilder,
         DiscordWebhookClient discordWebhookClient,
         ILogger<EventSubscriberService> logger,
-        IImageManager? imageManager = null)
+        IImageManager? imageManager = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(videoService);
         ArgumentNullException.ThrowIfNull(videoReleaseService);
@@ -80,6 +84,11 @@ public sealed class EventSubscriberService : BackgroundService
                 SingleWriter = false,
             },
             OnNotificationDropped);
+        _batcher = new NotificationBatcher(
+            envelope => _channel.Writer.TryWrite(envelope),
+            FormatBatchedEnvelope,
+            timeProvider,
+            logger);
     }
 
     /// <inheritdoc />
@@ -108,9 +117,20 @@ public sealed class EventSubscriberService : BackgroundService
         _videoService.VideoFileDeleted -= OnVideoFileDeleted;
         _metadataService.SeriesAdded -= OnSeriesAdded;
 
+        var flushed = _batcher.FlushAll();
         _channel.Writer.TryComplete();
 
+        if (flushed > 0 && ExecuteTask is not null)
+            await Task.WhenAny(ExecuteTask, Task.Delay(TimeSpan.FromSeconds(5), cancellationToken)).ConfigureAwait(false);
+
         await base.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public override void Dispose()
+    {
+        _batcher.Dispose();
+        base.Dispose();
     }
 
     /// <inheritdoc />
@@ -139,17 +159,75 @@ public sealed class EventSubscriberService : BackgroundService
         }
     }
 
-    private void OnReleaseSaved(object? sender, VideoReleaseSavedEventArgs e) =>
-        TryEnqueue(
-            nameof(IVideoReleaseService.ReleaseSaved),
-            e,
-            c => c.ReleaseSaved,
-            (args, config) => DiscordEmbedFormatter.FormatReleaseSaved(
-                args,
+    private void OnReleaseSaved(object? sender, VideoReleaseSavedEventArgs e)
+    {
+        try
+        {
+            if (!TryLoadEnabledConfig(e, c => c.ReleaseSaved, out var config))
+                return;
+
+            var tokens = _tokenMapBuilder.BuildForReleaseSaved(e, config.ShokoWebUiBaseUrl);
+            var singleEnvelope = DiscordEmbedFormatter.FormatReleaseSaved(
+                e,
                 _templateProvider.GetTemplates(),
-                _tokenMapBuilder.BuildForReleaseSaved(args, config.ShokoWebUiBaseUrl),
+                tokens,
                 config.InstanceName,
-                _imageManager));
+                _imageManager);
+
+            var series = e.Video?.Series?.FirstOrDefault();
+            if (config.Batching is { Enabled: true } batchSettings
+                && series is { LocalID: > 0 }
+                && series.Type != AnimeType.Movie)
+            {
+                var episodes = e.Video?.Episodes?
+                    .Where(ep => ep is not null)
+                    .Select(ep => (ep.Type, ep.EpisodeNumber))
+                    .ToArray() ?? [];
+
+                var primaryFile = e.Video?.Files?.FirstOrDefault(f => f is not null && f.IsAvailable)
+                    ?? e.Video?.Files?.FirstOrDefault(f => f is not null);
+                var fileSizeBytes = primaryFile?.Size > 0 ? primaryFile.Size : e.Video?.Size ?? 0;
+
+                tokens.TryGetValue("release.group", out var releaseGroup);
+                tokens.TryGetValue("media.quality", out var quality);
+
+                var item = new EpisodeBatchItem(
+                    series.LocalID,
+                    episodes,
+                    fileSizeBytes,
+                    releaseGroup,
+                    quality,
+                    tokens,
+                    series.PrimaryImage,
+                    series.BackdropImage,
+                    singleEnvelope);
+
+                _batcher.Add(item, batchSettings);
+                return;
+            }
+
+            _channel.Writer.TryWrite(singleEnvelope);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unhandled error while handling {EventName} event.", nameof(IVideoReleaseService.ReleaseSaved));
+        }
+    }
+
+    private NotificationEnvelope FormatBatchedEnvelope(IReadOnlyList<EpisodeBatchItem> items)
+    {
+        var config = _configurationProvider.Load();
+        var templates = _templateProvider.GetTemplates();
+        var tokens = _tokenMapBuilder.BuildForEpisodesBatched(items, config.ShokoWebUiBaseUrl);
+        var first = items[0];
+        return DiscordEmbedFormatter.FormatEpisodesBatched(
+            templates,
+            tokens,
+            config.InstanceName,
+            first.PosterImage,
+            first.BackdropImage,
+            _imageManager);
+    }
 
     private void OnSearchCompleted(object? sender, VideoReleaseSearchCompletedEventArgs e) =>
         TryEnqueue(
@@ -214,25 +292,37 @@ public sealed class EventSubscriberService : BackgroundService
     {
         try
         {
-            ArgumentNullException.ThrowIfNull(e);
-
-            if (shouldHandle is not null && !shouldHandle(e))
+            if (!TryLoadEnabledConfig(e, isEnabled, out var config, shouldHandle))
                 return;
 
-            var config = _configurationProvider.Load();
-            if (string.IsNullOrWhiteSpace(config.DiscordWebhookUrl))
-                return;
-
-            var enabledEvents = config.EnabledEvents;
-            if (enabledEvents is null || !isEnabled(enabledEvents))
-                return;
-
-            _channel.Writer.TryWrite(format(e, config));
+            _channel.Writer.TryWrite(format(e!, config));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled error while handling {EventName} event.", eventName);
         }
+    }
+
+    private bool TryLoadEnabledConfig<TArgs>(
+        TArgs? e,
+        Func<ShokoDenDenConfiguration.EnabledEventsConfiguration, bool> isEnabled,
+        out ShokoDenDenConfiguration config,
+        Func<TArgs, bool>? shouldHandle = null) where TArgs : EventArgs
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        if (shouldHandle is not null && !shouldHandle(e))
+        {
+            config = null!;
+            return false;
+        }
+
+        config = _configurationProvider.Load();
+        if (string.IsNullOrWhiteSpace(config.DiscordWebhookUrl))
+            return false;
+
+        var enabledEvents = config.EnabledEvents;
+        return enabledEvents is not null && isEnabled(enabledEvents);
     }
 
     private void OnNotificationDropped(NotificationEnvelope envelope) =>

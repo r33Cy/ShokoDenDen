@@ -149,6 +149,72 @@ public sealed partial class TokenMapBuilder
     }
 
     /// <summary>
+    /// Builds a token map for a debounced batch of non-movie <see cref="IVideoReleaseService.ReleaseSaved"/> events.
+    /// </summary>
+    /// <param name="items">Ordered episode snapshots belonging to the same series.</param>
+    /// <param name="shokoWebUiBaseUrl">Optional user-configured Shoko Web UI base URL.</param>
+    /// <returns>Dictionary of resolved batch, series, and link tokens keyed without braces.</returns>
+    public IReadOnlyDictionary<string, string?> BuildForEpisodesBatched(
+        IReadOnlyList<EpisodeBatchItem> items,
+        string? shokoWebUiBaseUrl = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Count == 0)
+            throw new ArgumentException("Batch must contain at least one episode item.", nameof(items));
+
+        var first = items[0];
+        var tokens = new Dictionary<string, string?>(StringComparer.Ordinal);
+        if (first.SeriesTokens is not null)
+        {
+            foreach (var (key, value) in first.SeriesTokens)
+            {
+                if ((key.StartsWith("series.", StringComparison.Ordinal)
+                        || key.StartsWith("link.", StringComparison.Ordinal)
+                        || string.Equals(key, "links", StringComparison.Ordinal))
+                    && !string.IsNullOrWhiteSpace(value))
+                {
+                    tokens[key] = value;
+                }
+            }
+        }
+
+        var distinctEpisodes = items
+            .Where(i => i.Episodes is not null)
+            .SelectMany(i => i.Episodes)
+            .Distinct()
+            .ToList();
+
+        var batchCount = distinctEpisodes.Count > 0 ? distinctEpisodes.Count : items.Count;
+        var countText = batchCount.ToString(CultureInfo.InvariantCulture);
+
+        tokens["embed.title"] = FormatMovieHeading(GetToken(tokens, "series.title"), GetToken(tokens, "series.year"))
+            ?? "Unknown";
+        tokens["batch.count"] = countText;
+        tokens["embed.status"] = batchCount == 1
+            ? "1 Episode Matched"
+            : $"{countText} Episodes Matched";
+
+        SetIfNotEmpty(tokens, "batch.episodes", FormatBatchedEpisodes(distinctEpisodes));
+
+        var totalBytes = items.Sum(i => Math.Max(0L, i.FileSizeBytes));
+        if (totalBytes > 0)
+            tokens["batch.total_size"] = FormatFileSize(totalBytes);
+
+        if (DeduplicateNames(items.Select(i => i.ReleaseGroup)) is { } groups)
+            tokens["batch.groups"] = TemplateRenderer.Truncate(groups, 256);
+
+        if (DeduplicateNames(items.Select(i => i.Quality)) is { } qualities)
+            tokens["batch.qualities"] = TemplateRenderer.Truncate(qualities, 256);
+
+        SetIfNotEmpty(
+            tokens,
+            "embed.url",
+            BuildWebUiUrl(shokoWebUiBaseUrl, SeriesAddedLinkOrder, first.SeriesId, null, null));
+
+        return tokens;
+    }
+
+    /// <summary>
     /// Builds a token map for a <see cref="IMetadataService.SeriesAdded"/> event.
     /// </summary>
     /// <param name="args">Series info updated event arguments.</param>
@@ -723,8 +789,9 @@ public sealed partial class TokenMapBuilder
             (_, false) => type.ToString(),
         };
 
-    private static string FormatNumberRuns(IReadOnlyList<int> sortedNumbers)
+    private static string FormatNumberRuns(IReadOnlyList<int> sortedNumbers, Func<int, string>? formatNumber = null)
     {
+        var format = formatNumber ?? (static n => n.ToString(CultureInfo.InvariantCulture));
         var ranges = new List<string>();
         var start = sortedNumbers[0];
         var end = start;
@@ -738,13 +805,43 @@ public sealed partial class TokenMapBuilder
                 continue;
             }
 
-            ranges.Add(start == end ? start.ToString(CultureInfo.InvariantCulture) : $"{start}\u2013{end}");
+            ranges.Add(start == end ? format(start) : $"{format(start)}\u2013{format(end)}");
             start = end = current;
         }
 
-        ranges.Add(start == end ? start.ToString(CultureInfo.InvariantCulture) : $"{start}\u2013{end}");
+        ranges.Add(start == end ? format(start) : $"{format(start)}\u2013{format(end)}");
         return string.Join(", ", ranges);
     }
+
+    private static string? FormatBatchedEpisodes(IReadOnlyList<(EpisodeType Type, int Number)> episodes)
+    {
+        if (episodes.Count == 0)
+            return null;
+
+        var parts = new List<string>();
+        foreach (var group in episodes
+            .GroupBy(e => e.Type)
+            .Select(g => (Group: g, Meta: GetEpisodeTypeMetadata(g.Key)))
+            .OrderBy(x => x.Meta.Order))
+        {
+            var prefix = group.Meta.Prefix;
+            var numbers = group.Group.Select(e => e.Number).Distinct().OrderBy(n => n).ToList();
+            parts.Add(FormatNumberRuns(numbers, n => $"{prefix}{n:D2}"));
+        }
+
+        return string.Join(", ", parts);
+    }
+
+    private static (int Order, string Prefix) GetEpisodeTypeMetadata(EpisodeType type) =>
+        type switch
+        {
+            EpisodeType.Episode => (0, "E"),
+            EpisodeType.Special => (1, "S"),
+            EpisodeType.Credits => (2, "C"),
+            EpisodeType.Trailer => (3, "T"),
+            EpisodeType.Parody => (4, "P"),
+            _ => (5, "O"),
+        };
 
     private static string? GetOverviewText(IWithOverviews? container) =>
         FirstNonEmpty(container?.PreferredOverview?.Value, container?.DefaultOverview?.Value);
