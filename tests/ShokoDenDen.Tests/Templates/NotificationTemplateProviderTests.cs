@@ -327,6 +327,172 @@ public class NotificationTemplateProviderTests
         }
     }
 
+    [Fact]
+    public void TrySaveTemplates_ValidSet_WritesAtomicallyAndRefreshesCache()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            var provider = new NotificationTemplateProvider(filePath, new CapturingLogger<NotificationTemplateProvider>());
+            var custom = NotificationTemplateSet.CreateDefaults();
+            custom.EpisodeMatched.Title = "Saved: {series.title}";
+            custom.SeriesAdded.Color = "#123456";
+
+            Assert.True(provider.TrySaveTemplates(custom, out var saved, out var error));
+
+            Assert.Null(error);
+            Assert.Same(saved, provider.GetTemplates());
+            Assert.Empty(Directory.GetFiles(tempDir.FullName, "*.tmp"));
+
+            var diskSet = JsonSerializer.Deserialize<NotificationTemplateSet>(File.ReadAllText(filePath));
+            Assert.NotNull(diskSet);
+            Assert.Equal("Saved: {series.title}", diskSet.EpisodeMatched.Title);
+            Assert.Equal("#123456", diskSet.SeriesAdded.Color);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TrySaveTemplates_NullFields_AreNormalisedToEmptyLists()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            var provider = new NotificationTemplateProvider(filePath, new CapturingLogger<NotificationTemplateProvider>());
+            var custom = NotificationTemplateSet.CreateDefaults();
+            custom.MovieMatched.Fields = null!;
+
+            Assert.True(provider.TrySaveTemplates(custom, out var saved, out _));
+
+            Assert.NotNull(saved.MovieMatched.Fields);
+            Assert.Empty(saved.MovieMatched.Fields);
+            using var json = JsonDocument.Parse(File.ReadAllText(filePath));
+            Assert.Equal(0, json.RootElement.GetProperty("MovieMatched").GetProperty("Fields").GetArrayLength());
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("color", "EpisodeMatched.Color")]
+    [InlineData("fields", "EpisodeMatched.Fields")]
+    [InlineData("name", "EpisodeMatched.Fields[0].Name")]
+    public void TrySaveTemplates_InvalidSet_ReturnsFalseNamesKeyAndLeavesFileUntouched(string scenario, string expectedKey)
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            var provider = new NotificationTemplateProvider(filePath, new CapturingLogger<NotificationTemplateProvider>());
+            provider.GetTemplates();
+            var before = File.ReadAllText(filePath);
+
+            var invalid = NotificationTemplateSet.CreateDefaults();
+            switch (scenario)
+            {
+                case "color":
+                    invalid.EpisodeMatched.Color = "not-a-colour";
+                    break;
+                case "fields":
+                    invalid.EpisodeMatched.Fields = Enumerable.Range(0, TemplateRenderer.MaxFieldCount + 1)
+                        .Select(i => new NotificationTemplateField { Name = $"N{i}", Value = "V" })
+                        .ToList();
+                    break;
+                default:
+                    invalid.EpisodeMatched.Fields[0].Name = "   ";
+                    break;
+            }
+
+            Assert.False(provider.TrySaveTemplates(invalid, out var saved, out var error));
+
+            Assert.NotNull(saved);
+            Assert.Contains(expectedKey, error);
+            Assert.Equal(before, File.ReadAllText(filePath));
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TrySaveTemplates_WhenWriteFails_ReturnsFalseWithError()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            Directory.CreateDirectory(filePath);
+            var provider = new NotificationTemplateProvider(filePath, new CapturingLogger<NotificationTemplateProvider>());
+
+            Assert.False(provider.TrySaveTemplates(NotificationTemplateSet.CreateDefaults(), out var saved, out var error));
+
+            Assert.NotNull(saved);
+            Assert.False(string.IsNullOrWhiteSpace(error));
+            Assert.Empty(Directory.GetFiles(tempDir.FullName, "*.tmp"));
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Validate_DefaultSet_ReturnsNoErrors() =>
+        Assert.Empty(NotificationTemplateProvider.Validate(NotificationTemplateSet.CreateDefaults()));
+
+    [Fact]
+    public void Validate_ReportsFieldKeyedErrorsPerCard()
+    {
+        var set = NotificationTemplateSet.CreateDefaults();
+        set.EpisodeMatched = null!;
+        set.MovieMatched.Color = "#ZZZ";
+        set.SeriesAdded.Fields =
+        [
+            null!,
+            new() { Name = "ok", Value = " " },
+            new() { Name = "", Value = "ok" },
+        ];
+        set.ManualInteractionNeeded.Fields = null!;
+        set.EpisodesBatched.Fields = Enumerable.Range(0, 26)
+            .Select(i => new NotificationTemplateField { Name = "n", Value = "v" })
+            .ToList();
+
+        var errors = NotificationTemplateProvider.Validate(set);
+
+        Assert.Equal(
+            new[]
+            {
+                "EpisodeMatched", "MovieMatched.Color", "EpisodesBatched.Fields",
+                "SeriesAdded.Fields[0]", "SeriesAdded.Fields[1].Value", "SeriesAdded.Fields[2].Name",
+            }.Order(),
+            errors.Keys.Order());
+        Assert.All(errors.Values, messages => Assert.NotEmpty(messages));
+    }
+
+    [Theory]
+    [InlineData("#57F287")]
+    [InlineData("#abc")]
+    [InlineData("0x57F287")]
+    [InlineData("57F287")]
+    [InlineData("5763719")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void Validate_AcceptsEveryDocumentedColourForm(string? colour)
+    {
+        var set = NotificationTemplateSet.CreateDefaults();
+        set.EpisodeMatched.Color = colour;
+
+        Assert.Empty(NotificationTemplateProvider.Validate(set));
+    }
+
     private sealed class StubApplicationPaths(string configurationsPath) : IApplicationPaths
     {
         public string ApplicationPath => configurationsPath;

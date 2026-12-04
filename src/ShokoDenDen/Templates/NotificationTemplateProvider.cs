@@ -110,6 +110,99 @@ public sealed class NotificationTemplateProvider
         }
     }
 
+    /// <summary>
+    /// Validates a template set and, when valid, normalises it and atomically persists it to <c>templates.json</c>.
+    /// </summary>
+    /// <param name="templates">Template set to save.</param>
+    /// <param name="savedTemplates">Resulting active template set (the saved set on success, or the cached/default fallback on failure).</param>
+    /// <param name="error">Human-readable failure reason, or <c>null</c> on success.</param>
+    /// <returns><c>true</c> if the set was valid and written successfully; otherwise <c>false</c>.</returns>
+    public bool TrySaveTemplates(NotificationTemplateSet templates, out NotificationTemplateSet savedTemplates, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(templates);
+
+        var validationErrors = Validate(templates);
+        lock (_sync)
+        {
+            if (validationErrors.Count > 0)
+            {
+                var first = validationErrors.First();
+                savedTemplates = _cachedTemplates ?? NotificationTemplateSet.CreateDefaults();
+                error = $"{first.Key}: {first.Value[0]}";
+                return false;
+            }
+
+            var normalised = Normalize(templates);
+            if (TryWriteTemplatesAtomically(normalised))
+            {
+                _cachedTemplates = normalised;
+                _cachedLastWriteUtc = File.GetLastWriteTimeUtc(TemplatesFilePath);
+                savedTemplates = normalised;
+                error = null;
+                return true;
+            }
+
+            savedTemplates = _cachedTemplates ?? NotificationTemplateSet.CreateDefaults();
+            error = "Failed to write notification templates. Check the Shoko Server logs for details.";
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Validates a template set without touching disk.
+    /// </summary>
+    /// <param name="templates">Template set to validate.</param>
+    /// <returns>Error messages keyed by field path (for example <c>EpisodeMatched.Fields[0].Name</c>); empty when valid.</returns>
+    public static IReadOnlyDictionary<string, string[]> Validate(NotificationTemplateSet templates)
+    {
+        ArgumentNullException.ThrowIfNull(templates);
+
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        (string Name, NotificationTemplate? Card)[] cards =
+        [
+            (nameof(NotificationTemplateSet.EpisodeMatched), templates.EpisodeMatched),
+            (nameof(NotificationTemplateSet.MovieMatched), templates.MovieMatched),
+            (nameof(NotificationTemplateSet.EpisodesBatched), templates.EpisodesBatched),
+            (nameof(NotificationTemplateSet.SeriesAdded), templates.SeriesAdded),
+            (nameof(NotificationTemplateSet.ManualInteractionNeeded), templates.ManualInteractionNeeded),
+        ];
+
+        foreach (var (cardName, card) in cards)
+        {
+            if (card is null)
+            {
+                errors[cardName] = ["Template card is required."];
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(card.Color) && TemplateRenderer.ParseColor(card.Color) is null)
+                errors[$"{cardName}.Color"] = ["Colour must be #RRGGBB, #RGB, 0xRRGGBB, a 6-digit hex value, or a number from 0 to 16777215."];
+
+            if (card.Fields is null)
+                continue;
+
+            if (card.Fields.Count > TemplateRenderer.MaxFieldCount)
+                errors[$"{cardName}.Fields"] = [$"A card may have at most {TemplateRenderer.MaxFieldCount} fields."];
+
+            for (var i = 0; i < card.Fields.Count; i++)
+            {
+                var field = card.Fields[i];
+                if (field is null)
+                {
+                    errors[$"{cardName}.Fields[{i}]"] = ["Field is required."];
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(field.Name))
+                    errors[$"{cardName}.Fields[{i}].Name"] = ["Field name must not be blank."];
+                if (string.IsNullOrWhiteSpace(field.Value))
+                    errors[$"{cardName}.Fields[{i}].Value"] = ["Field value must not be blank."];
+            }
+        }
+
+        return errors;
+    }
+
     private NotificationTemplateSet WriteDefaultsAndCache(bool preserveExistingCacheOnFailure) =>
         WriteDefaultsAndCache(preserveExistingCacheOnFailure, out _);
 

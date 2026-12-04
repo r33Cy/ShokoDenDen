@@ -333,6 +333,64 @@ public sealed partial class TokenMapBuilder
         return tokens;
     }
 
+    /// <summary>
+    /// Creates realistic per-card sample token maps used by the Settings UI live preview.
+    /// </summary>
+    /// <param name="shokoWebUiBaseUrl">Optional validated Shoko Web UI base URL.</param>
+    /// <returns>Sample token maps keyed by <see cref="NotificationTemplateSet"/> card property name.</returns>
+    public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>> CreateSampleTokenMaps(string? shokoWebUiBaseUrl = null)
+    {
+        var episode = CreateSampleTokenMap(shokoWebUiBaseUrl);
+        const string seriesHeading = "Frieren: Beyond Journey's End (2023)";
+
+        return new Dictionary<string, IReadOnlyDictionary<string, string?>>(StringComparer.Ordinal)
+        {
+            [nameof(NotificationTemplateSet.EpisodeMatched)] = episode,
+            [nameof(NotificationTemplateSet.MovieMatched)] = DeriveSampleTokenMap(
+                episode,
+                ["embed.", "series.", "media.", "release.", "file.", "link"],
+                ("series.type", "Movie"),
+                ("embed.title", seriesHeading),
+                ("embed.status", "Movie Matched")),
+            [nameof(NotificationTemplateSet.EpisodesBatched)] = DeriveSampleTokenMap(
+                episode,
+                ["series.", "link", "embed.url"],
+                ("embed.title", seriesHeading),
+                ("embed.status", "12 Episodes Matched"),
+                ("batch.count", "12"),
+                ("batch.episodes", "E01–E12"),
+                ("batch.total_size", "16.8 GB"),
+                ("batch.groups", "SubsPlease"),
+                ("batch.qualities", "BluRay-1080p")),
+            [nameof(NotificationTemplateSet.SeriesAdded)] = DeriveSampleTokenMap(
+                episode,
+                ["series.", "link", "embed.url"],
+                ("embed.title", "Frieren: Beyond Journey's End"),
+                ("embed.status", "Series Added")),
+            [nameof(NotificationTemplateSet.ManualInteractionNeeded)] = DeriveSampleTokenMap(
+                episode,
+                ["media.", "release.", "file.", "embed.url"],
+                ("embed.title", episode["file.name"] ?? "Unknown"),
+                ("embed.status", "Manual interaction needed"),
+                ("error.message", "No matching release was found on AniDB for this file.")),
+        };
+    }
+
+    private static IReadOnlyDictionary<string, string?> DeriveSampleTokenMap(
+        IReadOnlyDictionary<string, string?> source,
+        string[] keepPrefixes,
+        params (string Key, string Value)[] overrides)
+    {
+        var derived = source
+            .Where(pair => keepPrefixes.Any(prefix => pair.Key.StartsWith(prefix, StringComparison.Ordinal)))
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+
+        foreach (var (key, value) in overrides)
+            derived[key] = value;
+
+        return derived;
+    }
+
     private void PopulateSeriesTokens(Dictionary<string, string?> tokens, ISeries? series)
     {
         if (series is null)

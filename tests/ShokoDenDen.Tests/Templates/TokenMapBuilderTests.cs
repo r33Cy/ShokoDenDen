@@ -778,6 +778,57 @@ public class TokenMapBuilderTests
         Assert.Equal("https://shoko.example.com/shoko/webui/collection/series/1", tokensWithSubpathMount["embed.url"]);
     }
 
+    [Fact]
+    public void CreateSampleTokenMaps_ReturnsCardSpecificMapsForAllFiveCards()
+    {
+        var maps = TokenMapBuilder.CreateSampleTokenMaps("https://shoko.example");
+
+        Assert.Equal(
+            new[]
+            {
+                nameof(NotificationTemplateSet.EpisodeMatched),
+                nameof(NotificationTemplateSet.MovieMatched),
+                nameof(NotificationTemplateSet.EpisodesBatched),
+                nameof(NotificationTemplateSet.SeriesAdded),
+                nameof(NotificationTemplateSet.ManualInteractionNeeded),
+            }.Order(),
+            maps.Keys.Order());
+
+        Assert.Equal("Episode Matched", maps[nameof(NotificationTemplateSet.EpisodeMatched)]["embed.status"]);
+        Assert.Contains("episode.title", maps[nameof(NotificationTemplateSet.EpisodeMatched)].Keys);
+
+        var movie = maps[nameof(NotificationTemplateSet.MovieMatched)];
+        Assert.Equal("Movie Matched", movie["embed.status"]);
+        Assert.Equal("Movie", movie["series.type"]);
+        Assert.DoesNotContain(movie.Keys, key => key.StartsWith("episode.") || key.StartsWith("tmdb."));
+        Assert.Contains("media.quality", movie.Keys);
+
+        var batch = maps[nameof(NotificationTemplateSet.EpisodesBatched)];
+        Assert.Equal("12", batch["batch.count"]);
+        Assert.Contains("batch.episodes", batch.Keys);
+        Assert.Contains("series.title", batch.Keys);
+        Assert.DoesNotContain(batch.Keys, key => key.StartsWith("episode.") || key.StartsWith("media."));
+
+        var seriesAdded = maps[nameof(NotificationTemplateSet.SeriesAdded)];
+        Assert.Equal("Series Added", seriesAdded["embed.status"]);
+        Assert.DoesNotContain(seriesAdded.Keys, key => key.StartsWith("media.") || key.StartsWith("batch."));
+
+        var manual = maps[nameof(NotificationTemplateSet.ManualInteractionNeeded)];
+        Assert.False(string.IsNullOrWhiteSpace(manual["error.message"]));
+        Assert.Equal(manual["file.name"], manual["embed.title"]);
+        Assert.DoesNotContain(manual.Keys, key => key.StartsWith("series.") || key.StartsWith("episode."));
+    }
+
+    [Fact]
+    public void CreateSampleTokenMaps_EmbedUrlPresentOnlyWhenBaseUrlIsValid()
+    {
+        foreach (var map in TokenMapBuilder.CreateSampleTokenMaps("https://shoko.example").Values)
+            Assert.Equal("https://shoko.example/webui/collection/series/1", map["embed.url"]);
+
+        foreach (var map in TokenMapBuilder.CreateSampleTokenMaps(null).Values)
+            Assert.DoesNotContain("embed.url", map.Keys);
+    }
+
     [Theory]
     [InlineData("http://10.0.0.32:8111/webui", "http://10.0.0.32:8111/webui/collection/series/42")]
     [InlineData("http://10.0.0.32:8111/webui/", "http://10.0.0.32:8111/webui/collection/series/42")]

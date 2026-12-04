@@ -1,9 +1,20 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Shoko.Abstractions.Config;
+using Shoko.Abstractions.Config.Services;
+using ShokoDenDen.Configuration;
+using ShokoDenDen.Templates;
 using ShokoDenDen.Web;
 
 namespace ShokoDenDen.Tests.Web;
@@ -112,5 +123,228 @@ public class SettingsPageEndpointsTests
         using var reader = new StreamReader(bodyStream, Encoding.UTF8);
         var body = await reader.ReadToEndAsync();
         Assert.Equal(SettingsPageEndpoints.HtmlContent, body);
+    }
+
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("PUT")]
+    public async Task RegisterServices_MapsTemplatesEndpointRequiringAdminOrInitRole(string method)
+    {
+        await using var fixture = new TemplatesFixture();
+        var endpoint = fixture.FindEndpoint(method);
+
+        Assert.NotNull(endpoint.Metadata.GetMetadata<IExcludeFromDescriptionMetadata>());
+        var roles = endpoint.Metadata
+            .GetOrderedMetadata<AuthorizationPolicy>()
+            .SelectMany(policy => policy.Requirements.OfType<RolesAuthorizationRequirement>())
+            .SelectMany(requirement => requirement.AllowedRoles)
+            .ToArray();
+        Assert.Equal(["admin", "init"], roles.Order());
+    }
+
+    [Fact]
+    public async Task GetTemplates_ReturnsTemplatesDefaultsAndSampleTokensForAllCards()
+    {
+        await using var fixture = new TemplatesFixture();
+
+        var response = await fixture.SendAsync("GET");
+
+        Assert.Equal(StatusCodes.Status200OK, response.StatusCode);
+        Assert.StartsWith("application/json", response.ContentType);
+        var root = response.Json!.RootElement;
+        foreach (var section in new[] { "Templates", "Defaults", "SampleTokens" })
+        {
+            var cards = root.GetProperty(section);
+            foreach (var card in CardNames)
+                Assert.True(cards.TryGetProperty(card, out _), $"{section}.{card} missing");
+        }
+
+        Assert.Equal(
+            "https://shoko.example/webui/collection/series/1",
+            root.GetProperty("SampleTokens").GetProperty("EpisodeMatched").GetProperty("embed.url").GetString());
+    }
+
+    [Fact]
+    public async Task PutTemplates_ValidSet_PersistsAndReturnsSavedTemplates()
+    {
+        await using var fixture = new TemplatesFixture();
+        var edited = NotificationTemplateSet.CreateDefaults();
+        edited.EpisodeMatched.Title = "Edited: {series.title}";
+
+        var response = await fixture.SendAsync("PUT", JsonSerializer.SerializeToUtf8Bytes(edited));
+
+        Assert.Equal(StatusCodes.Status200OK, response.StatusCode);
+        Assert.Equal(
+            "Edited: {series.title}",
+            response.Json!.RootElement.GetProperty("Templates").GetProperty("EpisodeMatched").GetProperty("Title").GetString());
+        Assert.Contains("Edited: {series.title}", File.ReadAllText(fixture.TemplatesFilePath));
+    }
+
+    [Theory]
+    [InlineData("badColour", "EpisodeMatched.Color")]
+    [InlineData("malformed", "Body")]
+    [InlineData("missingCard", "Body")]
+    [InlineData("nullCard", "MovieMatched")]
+    [InlineData("null", "Body")]
+    public async Task PutTemplates_InvalidBody_Returns400WithKeyedErrorsAndLeavesFileUntouched(string scenario, string expectedErrorKey)
+    {
+        await using var fixture = new TemplatesFixture();
+        fixture.Provider.GetTemplates();
+        var before = File.ReadAllText(fixture.TemplatesFilePath);
+
+        byte[] body;
+        if (scenario == "badColour")
+        {
+            var invalid = NotificationTemplateSet.CreateDefaults();
+            invalid.EpisodeMatched.Color = "not-a-colour";
+            body = JsonSerializer.SerializeToUtf8Bytes(invalid);
+        }
+        else if (scenario == "nullCard")
+        {
+            var json = JsonSerializer.SerializeToNode(NotificationTemplateSet.CreateDefaults())!.AsObject();
+            json["MovieMatched"] = null;
+            body = Encoding.UTF8.GetBytes(json.ToJsonString());
+        }
+        else
+        {
+            body = Encoding.UTF8.GetBytes(scenario switch
+            {
+                "malformed" => "{ not json",
+                "missingCard" => """{ "EpisodeMatched": { "Title": "Only me", "Fields": [] } }""",
+                _ => "null",
+            });
+        }
+
+        var response = await fixture.SendAsync("PUT", body);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, response.StatusCode);
+        Assert.NotEmpty(response.Json!.RootElement.GetProperty("Errors").GetProperty(expectedErrorKey).EnumerateArray());
+        Assert.Equal(before, File.ReadAllText(fixture.TemplatesFilePath));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PutTemplates_BodyOver64KiB_Returns413AndLeavesFileUntouched(bool declareContentLength)
+    {
+        await using var fixture = new TemplatesFixture();
+        fixture.Provider.GetTemplates();
+        var before = File.ReadAllText(fixture.TemplatesFilePath);
+        var oversized = new byte[SettingsPageEndpoints.MaxTemplatesBodyBytes + 1];
+        Array.Fill(oversized, (byte)' ');
+
+        var response = await fixture.SendAsync("PUT", oversized, declareContentLength);
+
+        Assert.Equal(StatusCodes.Status413PayloadTooLarge, response.StatusCode);
+        Assert.NotEmpty(response.Json!.RootElement.GetProperty("Errors").GetProperty("Body").EnumerateArray());
+        Assert.Equal(before, File.ReadAllText(fixture.TemplatesFilePath));
+    }
+
+    [Fact]
+    public async Task PutTemplates_WhenWriteFails_Returns500()
+    {
+        await using var fixture = new TemplatesFixture();
+        Directory.CreateDirectory(fixture.TemplatesFilePath);
+
+        var response = await fixture.SendAsync("PUT", JsonSerializer.SerializeToUtf8Bytes(NotificationTemplateSet.CreateDefaults()));
+
+        Assert.Equal(StatusCodes.Status500InternalServerError, response.StatusCode);
+        Assert.NotEmpty(response.Json!.RootElement.GetProperty("Errors").GetProperty("Templates").EnumerateArray());
+    }
+
+    private static readonly string[] CardNames =
+    [
+        nameof(NotificationTemplateSet.EpisodeMatched),
+        nameof(NotificationTemplateSet.MovieMatched),
+        nameof(NotificationTemplateSet.EpisodesBatched),
+        nameof(NotificationTemplateSet.SeriesAdded),
+        nameof(NotificationTemplateSet.ManualInteractionNeeded),
+    ];
+
+    private sealed record TemplatesResponse(int StatusCode, string ContentType, JsonDocument? Json);
+
+    private sealed class TemplatesFixture : IAsyncDisposable
+    {
+        private readonly WebApplication _app;
+        private readonly ServiceProvider _services;
+        private readonly string _tempDir = Directory.CreateTempSubdirectory("shokodenden-endpoints-").FullName;
+
+        public TemplatesFixture()
+        {
+            var builder = WebApplication.CreateBuilder();
+            _app = builder.Build();
+            _app.UseRouting();
+            ShokoDenDenPlugin.RegisterServices(_app, null!);
+
+            TemplatesFilePath = Path.Combine(_tempDir, "templates.json");
+            Provider = new NotificationTemplateProvider(TemplatesFilePath, NullLogger<NotificationTemplateProvider>.Instance);
+
+            var configService = DispatchProxy.Create<IConfigurationService, ConfigServiceProxy>();
+            ((ConfigServiceProxy)(object)configService).Config = new ShokoDenDenConfiguration { ShokoWebUiBaseUrl = "https://shoko.example" };
+
+            _services = new ServiceCollection()
+                .AddSingleton(Provider)
+                .AddSingleton(new ConfigurationProvider<ShokoDenDenConfiguration>(configService))
+                .BuildServiceProvider();
+        }
+
+        public string TemplatesFilePath { get; }
+
+        public NotificationTemplateProvider Provider { get; }
+
+        public RouteEndpoint FindEndpoint(string method) =>
+            _app.Services.GetRequiredService<IEnumerable<EndpointDataSource>>()
+                .SelectMany(source => source.Endpoints)
+                .OfType<RouteEndpoint>()
+                .Single(ep => ep.RoutePattern.RawText == SettingsPageEndpoints.TemplatesRoute
+                    && ep.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Contains(method));
+
+        public async Task<TemplatesResponse> SendAsync(string method, byte[]? body = null, bool declareContentLength = true)
+        {
+            var context = new DefaultHttpContext { RequestServices = _services };
+            context.Request.Method = method;
+            if (body is not null)
+            {
+                context.Request.Body = new MemoryStream(body);
+                if (declareContentLength)
+                    context.Request.ContentLength = body.Length;
+            }
+
+            await using var responseBody = new MemoryStream();
+            context.Response.Body = responseBody;
+
+            await FindEndpoint(method).RequestDelegate!(context);
+
+            Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
+            Assert.Equal("nosniff", context.Response.Headers.XContentTypeOptions.ToString());
+            responseBody.Position = 0;
+            return new TemplatesResponse(
+                context.Response.StatusCode,
+                context.Response.ContentType ?? string.Empty,
+                responseBody.Length > 0 ? await JsonDocument.ParseAsync(responseBody) : null);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _services.DisposeAsync();
+            await _app.DisposeAsync();
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    private class ConfigServiceProxy : DispatchProxy
+    {
+        private static readonly ConfigurationInfo DummyInfo =
+            (ConfigurationInfo)RuntimeHelpers.GetUninitializedObject(typeof(ConfigurationInfo));
+
+        public ShokoDenDenConfiguration Config { get; set; } = new();
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod?.Name switch
+            {
+                nameof(IConfigurationService.GetConfigurationInfo) => DummyInfo,
+                nameof(IConfigurationService.Load) => Config,
+                _ => null,
+            };
     }
 }

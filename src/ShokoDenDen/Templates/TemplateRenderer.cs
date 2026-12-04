@@ -35,7 +35,7 @@ public static partial class TemplateRenderer
     private const int MaxFooterTextLength = 2048;
     private const int MaxFieldNameLength = 256;
     private const int MaxFieldValueLength = 1024;
-    private const int MaxFieldCount = 25;
+    internal const int MaxFieldCount = 25;
     private const int MaxTotalEmbedCharacters = 6000;
 
     [GeneratedRegex(@"\{([a-zA-Z0-9._-]+)\}")]
