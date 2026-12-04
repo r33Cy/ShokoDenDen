@@ -650,7 +650,8 @@
           discordWebhookUrl = null;
         }
 
-        const enabledEvents = {};
+        // Seed from the loaded config so events without a checkbox (e.g. ReleaseDeleted, SeriesRemoved) survive a save.
+        const enabledEvents = { ...(state.loadedConfig && state.loadedConfig.EnabledEvents) };
         for (const def of EVENT_DEFINITIONS) {
           const cb = document.getElementById(`evt-${def.key}`);
           enabledEvents[def.key] = Boolean(cb && cb.checked);

@@ -4,6 +4,7 @@ using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Events;
 using Shoko.Abstractions.Metadata.Image;
 using Shoko.Abstractions.Metadata.Services;
+using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Events;
 using ShokoDenDen.Templates;
@@ -164,6 +165,56 @@ public static class DiscordEmbedFormatter
         AddPathFieldIfDistinct(fields, e.RelativePath, fileName);
 
         return BuildEnvelope("Video File Deleted", ColorRed, instanceName, fields: fields);
+    }
+
+    /// <summary>
+    /// Formats a <see cref="Shoko.Abstractions.Video.Services.IVideoReleaseService.ReleaseDeleted"/> event.
+    /// </summary>
+    /// <param name="e">Release deleted event arguments (<see cref="VideoReleaseDeletedEventArgs.Video"/> may be <c>null</c>).</param>
+    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <returns>Notification envelope with empty attachments.</returns>
+    public static NotificationEnvelope FormatReleaseDeleted(VideoReleaseDeletedEventArgs e, string? instanceName = null)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        var fields = new List<DiscordEmbedField>();
+        AddFieldIfNotEmpty(fields, "File", ResolveFileName(null, e.Video) ?? e.ReleaseInfo?.OriginalFilename);
+        AddFieldIfNotEmpty(fields, "ED2K", e.Video?.ED2K, inline: true);
+        if (e.Video?.Size > 0)
+            AddFieldIfNotEmpty(fields, "Size", TokenMapBuilder.FormatFileSize(e.Video.Size), inline: true);
+
+        var group = e.ReleaseInfo?.Group;
+        AddFieldIfNotEmpty(fields, "Release Group", TokenMapBuilder.FirstNonEmpty(group?.Name, group?.ShortName), inline: true);
+        AddFieldIfNotEmpty(fields, "Provider", e.ReleaseInfo?.ProviderName, inline: true);
+        AddFieldIfNotEmpty(fields, "Release URI", e.ReleaseInfo?.ReleaseURI);
+
+        return BuildEnvelope("Release Deleted", ColorOrange, instanceName, fields: fields);
+    }
+
+    /// <summary>
+    /// Formats a <see cref="Shoko.Abstractions.Metadata.Services.IMetadataService.SeriesRemoved"/> event.
+    /// </summary>
+    /// <param name="e">Series info updated event arguments.</param>
+    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <returns>Notification envelope with empty attachments.</returns>
+    public static NotificationEnvelope FormatSeriesRemoved(SeriesInfoUpdatedEventArgs e, string? instanceName = null)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        var series = e.SeriesInfo;
+        var fields = new List<DiscordEmbedField>();
+        var title = series?.Title;
+        if (!string.IsNullOrWhiteSpace(title) && series?.AirDate is { } airDate)
+            title = $"{title.Trim()} ({airDate.Year.ToString(CultureInfo.InvariantCulture)})";
+
+        AddFieldIfNotEmpty(fields, "Series", title);
+        if (series is not null && series.Type != AnimeType.Unknown)
+            AddFieldIfNotEmpty(fields, "Type", series.Type.ToString(), inline: true);
+
+        if (series is IShokoSeries { LocalID: > 0 } shokoSeries)
+            AddFieldIfNotEmpty(fields, "Shoko Series ID", shokoSeries.LocalID.ToString(CultureInfo.InvariantCulture), inline: true);
+
+        return BuildEnvelope("Series Removed", ColorRed, instanceName, fields: fields);
     }
 
     /// <summary>

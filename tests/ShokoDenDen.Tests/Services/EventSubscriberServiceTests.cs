@@ -241,6 +241,127 @@ public class EventSubscriberServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ReleaseDeleted_AndSeriesRemoved_AreOffByDefault()
+    {
+        var config = new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl };
+        Assert.False(config.EnabledEvents.ReleaseDeleted);
+        Assert.False(config.EnabledEvents.SeriesRemoved);
+
+        var (_, releaseProxy, metadataProxy, httpHandler, _, _, service) = CreateHarness(() => config);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseDeleted), new VideoReleaseDeletedEventArgs
+            {
+                Video = Stub<IVideo>(),
+                ReleaseInfo = Stub<IReleaseInfo>(),
+                NewReleaseInfo = null,
+            });
+            metadataProxy.Raise(nameof(IMetadataService.SeriesRemoved), new SeriesInfoUpdatedEventArgs(
+                Stub<IShokoSeries>(), UpdateReason.Removed));
+
+            // Enabled by default: ordering barrier proving the disabled events were never queued.
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = Stub<IVideo>(),
+                ReleaseInfo = Stub<IReleaseInfo>(),
+            });
+
+            await httpHandler.WaitForRequestCountAsync(1);
+            Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ReleaseDeleted_WhenEnabled_SkipsReplacementsAndHandlesNullVideo()
+    {
+        var config = new ShokoDenDenConfiguration
+        {
+            DiscordWebhookUrl = ValidWebhookUrl,
+            EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { ReleaseDeleted = true },
+        };
+        var (_, releaseProxy, _, httpHandler, logger, _, service) = CreateHarness(() => config);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseDeleted), new VideoReleaseDeletedEventArgs
+            {
+                Video = Stub<IVideo>(),
+                ReleaseInfo = Stub<IReleaseInfo>(),
+                NewReleaseInfo = null,
+            });
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseDeleted), new VideoReleaseDeletedEventArgs
+            {
+                Video = Stub<IVideo>(),
+                ReleaseInfo = Stub<IReleaseInfo>(),
+                NewReleaseInfo = Stub<IReleaseInfo>(),
+            });
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseDeleted), new VideoReleaseDeletedEventArgs
+            {
+                Video = null,
+                ReleaseInfo = Stub<IReleaseInfo>(),
+                NewReleaseInfo = null,
+            });
+            // Barrier: the channel is FIFO, so anything wrongly enqueued above would be delivered before this.
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = Stub<IVideo>(),
+                ReleaseInfo = Stub<IReleaseInfo>(),
+            });
+
+            await httpHandler.WaitForRequestCountAsync(3);
+            Assert.Equal(["Release Deleted", "Release Deleted", "Episode Matched"], httpHandler.DeliveredLabels);
+            Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Error);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task SeriesRemoved_WhenEnabled_OnlyFiresForShokoSeries()
+    {
+        var config = new ShokoDenDenConfiguration
+        {
+            DiscordWebhookUrl = ValidWebhookUrl,
+            EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { SeriesRemoved = true },
+        };
+        var (_, releaseProxy, metadataProxy, httpHandler, _, _, service) = CreateHarness(() => config);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            metadataProxy.Raise(nameof(IMetadataService.SeriesRemoved), new SeriesInfoUpdatedEventArgs(
+                Stub<IShokoSeries>(), UpdateReason.Removed));
+            metadataProxy.Raise(nameof(IMetadataService.SeriesRemoved), new SeriesInfoUpdatedEventArgs(
+                Stub<ISeries>(), UpdateReason.Removed));
+            // Barrier: the channel is FIFO, so anything wrongly enqueued above would be delivered before this.
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = Stub<IVideo>(),
+                ReleaseInfo = Stub<IReleaseInfo>(),
+            });
+
+            await httpHandler.WaitForRequestCountAsync(2);
+            Assert.Equal(["Series Removed", "Episode Matched"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task Enqueue_WhenChannelIsFull_LogsDropWarning()
     {
         var (_, releaseProxy, _, httpHandler, logger, _, service) =

@@ -477,3 +477,38 @@ test('saving settings preserves existing Batching configuration in PUT payload',
   assert.equal(savedPayloads[0].InstanceName, 'Updated');
   assert.deepEqual(savedPayloads[0].Batching, batchingConfig);
 });
+
+test('saving settings preserves unrendered EnabledEvents keys such as ReleaseDeleted and SeriesRemoved', async () => {
+  const configId = '7220f170-c9ef-55b8-ab27-d82ef204acc5';
+  const savedPayloads = [];
+
+  const harness = createHarness({
+    fetchHandler: (url, options) => {
+      if (url.endsWith(`/Configuration/${configId}`) && options.method === 'PUT') {
+        savedPayloads.push(JSON.parse(options.body));
+        return jsonResponse({});
+      }
+      if (url.includes('/Configuration?pluginID=')) {
+        return jsonResponse([{ ID: configId }]);
+      }
+      return jsonResponse({
+        DiscordWebhookUrl: null,
+        InstanceName: 'Initial',
+        EnabledEvents: { ReleaseSaved: true, ReleaseDeleted: true, SeriesRemoved: true },
+      });
+    },
+  });
+
+  await harness.flush();
+
+  const { byId } = harness;
+  byId.get('instance-name').value = 'Updated';
+  byId.get('instance-name').dispatchEvent({ type: 'input' });
+  byId.get('settings-form').dispatchEvent({ type: 'submit' });
+  await harness.flush();
+
+  assert.equal(savedPayloads.length, 1);
+  assert.equal(savedPayloads[0].EnabledEvents.ReleaseDeleted, true);
+  assert.equal(savedPayloads[0].EnabledEvents.SeriesRemoved, true);
+  assert.equal(savedPayloads[0].EnabledEvents.ReleaseSaved, true);
+});

@@ -241,6 +241,18 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         /// </summary>
         [Display(Name = "Series Added", Description = "Notify when a new series is added to the library.")]
         public bool SeriesAdded { get; set; } = false;
+
+        /// <summary>
+        /// Send a notification when a matched release is removed from a video file.
+        /// </summary>
+        [Display(Name = "Release Deleted", Description = "Notify when a matched release is removed from a video file.")]
+        public bool ReleaseDeleted { get; set; } = false;
+
+        /// <summary>
+        /// Send a notification when a series is removed from the library.
+        /// </summary>
+        [Display(Name = "Series Removed", Description = "Notify when a series is removed from the library.")]
+        public bool SeriesRemoved { get; set; } = false;
     }
 
     /// <summary>

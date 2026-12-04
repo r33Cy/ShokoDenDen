@@ -254,6 +254,8 @@ public class ShokoDenDenConfigurationTests : IDisposable
         Assert.Null(config.InstanceName);
         Assert.True(config.EnabledEvents.ReleaseSaved);
         Assert.True(config.EnabledEvents.MappingFailed);
+        Assert.False(config.EnabledEvents.ReleaseDeleted);
+        Assert.False(config.EnabledEvents.SeriesRemoved);
     }
 
     [Fact]

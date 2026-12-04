@@ -134,6 +134,82 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
+    public void FormatReleaseDeleted_WithVideo_ReturnsAmberEnvelopeWithAllDetails()
+    {
+        var video = Stub<IVideo>(new Dictionary<string, object?>
+        {
+            [nameof(IVideo.EarliestKnownName)] = "deleted-ep.mkv",
+            [nameof(IVideo.ED2K)] = "ABCDEF0123456789",
+            [nameof(IVideo.Size)] = 1_073_741_824L,
+        });
+        var releaseInfo = Stub<IReleaseInfo>(new Dictionary<string, object?>
+        {
+            [nameof(IReleaseInfo.ProviderName)] = "AniDB",
+            [nameof(IReleaseInfo.ReleaseURI)] = "anidb://file/123",
+            [nameof(IReleaseInfo.Group)] = Stub<IReleaseGroup>(new Dictionary<string, object?>
+            {
+                [nameof(IReleaseGroup.Name)] = "SubsPlease",
+            }),
+        });
+
+        var envelope = DiscordEmbedFormatter.FormatReleaseDeleted(
+            new VideoReleaseDeletedEventArgs { Video = video, ReleaseInfo = releaseInfo, NewReleaseInfo = null });
+
+        Assert.Empty(envelope.Attachments);
+        var embed = Assert.Single(envelope.Payload.Embeds!);
+        Assert.Equal("Release Deleted", embed.Title);
+        Assert.Equal(0xE67E22, embed.Color);
+        AssertField(embed, "File", "deleted-ep.mkv");
+        AssertField(embed, "ED2K", "ABCDEF0123456789", expectedInline: true);
+        AssertField(embed, "Size", TokenMapBuilder.FormatFileSize(1_073_741_824L), expectedInline: true);
+        AssertField(embed, "Release Group", "SubsPlease", expectedInline: true);
+        AssertField(embed, "Provider", "AniDB", expectedInline: true);
+        AssertField(embed, "Release URI", "anidb://file/123");
+    }
+
+    [Fact]
+    public void FormatReleaseDeleted_WithNullVideo_FallsBackToOriginalFilenameWithoutThrowing()
+    {
+        var releaseInfo = Stub<IReleaseInfo>(new Dictionary<string, object?>
+        {
+            [nameof(IReleaseInfo.ProviderName)] = "AniDB",
+            [nameof(IReleaseInfo.OriginalFilename)] = "[Group] Original.mkv",
+        });
+
+        var envelope = DiscordEmbedFormatter.FormatReleaseDeleted(
+            new VideoReleaseDeletedEventArgs { Video = null, ReleaseInfo = releaseInfo, NewReleaseInfo = null });
+
+        var embed = Assert.Single(envelope.Payload.Embeds!);
+        Assert.Equal("Release Deleted", embed.Title);
+        AssertField(embed, "File", "[Group] Original.mkv");
+        AssertField(embed, "Provider", "AniDB", expectedInline: true);
+        Assert.DoesNotContain(embed.Fields!, f => f.Name is "ED2K" or "Size");
+    }
+
+    [Fact]
+    public void FormatSeriesRemoved_ReturnsRedEnvelopeWithTitleYearTypeAndShokoId()
+    {
+        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
+        {
+            [nameof(IShokoSeries.Title)] = "Frieren",
+            [nameof(IShokoSeries.AirDate)] = new PartialDateOnly(new DateTime(2023, 9, 29)),
+            [nameof(IShokoSeries.Type)] = AnimeType.TV,
+            [nameof(IShokoSeries.LocalID)] = 42,
+        });
+
+        var envelope = DiscordEmbedFormatter.FormatSeriesRemoved(
+            new SeriesInfoUpdatedEventArgs(series, UpdateReason.Removed));
+
+        Assert.Empty(envelope.Attachments);
+        var embed = Assert.Single(envelope.Payload.Embeds!);
+        Assert.Equal("Series Removed", embed.Title);
+        Assert.Equal(0xED4245, embed.Color);
+        AssertField(embed, "Series", "Frieren (2023)");
+        AssertField(embed, "Type", "TV", expectedInline: true);
+        AssertField(embed, "Shoko Series ID", "42", expectedInline: true);
+    }
+
+    [Fact]
     public void FormatReleaseSaved_TemplatedSeries_UsesEpisodeMatchedAndAttachesPosterAndEpisodeBackdrop()
     {
         var seriesPoster = StubImage("/cache/series-poster.png", "image/png", isAvailable: true);
@@ -548,6 +624,8 @@ public class DiscordEmbedFormatterTests
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileHashed(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileRelocated(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileDeleted(null!));
+        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatReleaseDeleted(null!));
+        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesRemoved(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(null!, templates, tokens));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(seriesArgs, null!, tokens));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(seriesArgs, templates, null!));

@@ -102,6 +102,8 @@ public sealed class EventSubscriberService : BackgroundService
         _videoService.VideoFileRelocated += OnVideoFileRelocated;
         _videoService.VideoFileDeleted += OnVideoFileDeleted;
         _metadataService.SeriesAdded += OnSeriesAdded;
+        _videoReleaseService.ReleaseDeleted += OnReleaseDeleted;
+        _metadataService.SeriesRemoved += OnSeriesRemoved;
 
         return base.StartAsync(cancellationToken);
     }
@@ -116,6 +118,8 @@ public sealed class EventSubscriberService : BackgroundService
         _videoService.VideoFileRelocated -= OnVideoFileRelocated;
         _videoService.VideoFileDeleted -= OnVideoFileDeleted;
         _metadataService.SeriesAdded -= OnSeriesAdded;
+        _videoReleaseService.ReleaseDeleted -= OnReleaseDeleted;
+        _metadataService.SeriesRemoved -= OnSeriesRemoved;
 
         var flushed = _batcher.FlushAll();
         _channel.Writer.TryComplete();
@@ -281,6 +285,24 @@ public sealed class EventSubscriberService : BackgroundService
                 _tokenMapBuilder.BuildForSeriesAdded(args, config.ShokoWebUiBaseUrl),
                 config.InstanceName,
                 _imageManager),
+            args => args.SeriesInfo is IShokoSeries);
+
+    // Direct replacements (NewReleaseInfo set) are skipped because Shoko raises ReleaseSaved next; other clears (e.g. AniDB refresh, purges) still notify.
+    // shortcut: bulk release purges enqueue one notification each and can fill the 256-slot channel; route through NotificationBatcher if users report floods.
+    private void OnReleaseDeleted(object? sender, VideoReleaseDeletedEventArgs e) =>
+        TryEnqueue(
+            nameof(IVideoReleaseService.ReleaseDeleted),
+            e,
+            c => c.ReleaseDeleted,
+            (args, config) => DiscordEmbedFormatter.FormatReleaseDeleted(args, config.InstanceName),
+            args => args.NewReleaseInfo is null);
+
+    private void OnSeriesRemoved(object? sender, SeriesInfoUpdatedEventArgs e) =>
+        TryEnqueue(
+            nameof(IMetadataService.SeriesRemoved),
+            e,
+            c => c.SeriesRemoved,
+            (args, config) => DiscordEmbedFormatter.FormatSeriesRemoved(args, config.InstanceName),
             args => args.SeriesInfo is IShokoSeries);
 
     private void TryEnqueue<TArgs>(
