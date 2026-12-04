@@ -127,7 +127,10 @@
 
     input[type="text"],
     input[type="url"],
-    input[type="password"] {
+    input[type="number"],
+    input[type="password"],
+    select,
+    textarea {
       width: 100%;
       min-width: 0;
       padding: 0.55rem 0.75rem;
@@ -139,9 +142,17 @@
       font-family: inherit;
     }
 
-    input:focus {
+    input:focus,
+    select:focus,
+    textarea:focus {
       outline: 2px solid var(--panel-text-primary);
       outline-offset: -1px;
+    }
+
+    .field-error {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--panel-text-danger);
     }
 
     .toggle-list {
@@ -297,6 +308,235 @@
       font-size: 0.875rem;
     }
 
+    .tab-bar {
+      display: flex;
+      gap: 0.25rem;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .tab-btn {
+      background: transparent;
+      color: var(--panel-text);
+      border: 0;
+      border-bottom: 2px solid transparent;
+      border-radius: 0.375rem 0.375rem 0 0;
+    }
+
+    .tab-btn[aria-selected="true"] {
+      color: var(--panel-text-primary);
+      border-bottom-color: var(--panel-text-primary);
+    }
+
+    textarea {
+      resize: vertical;
+      line-height: 1.4;
+    }
+
+    textarea.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: 0.8rem;
+    }
+
+    input[type="color"] {
+      flex-shrink: 0;
+      width: 3rem;
+      padding: 0.15rem;
+      border-radius: 0.375rem;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-input);
+      cursor: pointer;
+    }
+
+    .template-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .template-editor {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+
+    .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+    }
+
+    .check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+
+    .fields-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .fields-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      gap: 0.4rem 0.5rem;
+      padding: 0.6rem;
+      border-radius: 0.375rem;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-background-alt);
+    }
+
+    .field-row-actions {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .field-row-actions button {
+      padding: 0.25rem 0.6rem;
+      font-size: 0.78rem;
+      background: var(--button-secondary);
+      color: var(--button-secondary-text);
+    }
+
+    .drawer {
+      background: var(--panel-background);
+      border: 1px solid var(--panel-border);
+      border-radius: 0.5rem;
+      padding: 1.25rem;
+    }
+
+    .drawer > summary { cursor: pointer; }
+
+    .drawer-body {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+
+    .token-groups {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .token-group-title {
+      margin: 0 0 0.3rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      opacity: 0.8;
+    }
+
+    .token-chip-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+
+    .token-chip {
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: var(--button-secondary);
+      color: var(--button-secondary-text);
+    }
+
+    .token-chip:hover:not(:disabled) { background: var(--button-secondary-hover); }
+
+    .embed-preview {
+      padding: 0.5rem;
+      border-radius: 0.375rem;
+      background: #313338;
+    }
+
+    .embed {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      max-width: 32rem;
+      padding: 0.6rem 0.8rem 0.6rem 0.9rem;
+      border-left: 4px solid var(--panel-border);
+      border-radius: 0.25rem;
+      background: #2b2d31;
+      color: #dbdee1;
+      font-size: 0.85rem;
+    }
+
+    .embed.has-poster { padding-right: 6rem; }
+
+    .embed-author { font-size: 0.75rem; font-weight: 700; }
+
+    .embed-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #00a8fc;
+      text-decoration: none;
+      overflow-wrap: anywhere;
+    }
+
+    a.embed-title:hover { text-decoration: underline; }
+
+    .embed-description {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .embed-fields {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.5rem;
+    }
+
+    .embed-field { grid-column: 1 / -1; }
+
+    .embed-field.inline { grid-column: span 1; }
+
+    .embed-field-name { font-size: 0.75rem; font-weight: 700; }
+
+    .embed-field-value {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .embed-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px dashed #80848e;
+      border-radius: 0.25rem;
+      color: #80848e;
+      font-size: 0.75rem;
+    }
+
+    .embed-poster {
+      position: absolute;
+      top: 0.6rem;
+      right: 0.8rem;
+      width: 4.5rem;
+      height: 6rem;
+    }
+
+    .embed-backdrop { height: 7rem; }
+
+    .embed-footer { font-size: 0.7rem; color: #b5bac1; }
+
     .hidden { display: none !important; }
   </style>
 </head>
@@ -311,6 +551,11 @@
     </header>
 
     <div id="status-banner" class="banner hidden" role="status" aria-live="polite"></div>
+
+    <nav id="tab-bar" class="tab-bar hidden" role="tablist" aria-label="ShokoDenDen sections">
+      <button id="tab-settings-btn" type="button" class="tab-btn" role="tab" aria-selected="true">Settings</button>
+      <button id="tab-templates-btn" type="button" class="tab-btn" role="tab" aria-selected="false">Templates</button>
+    </nav>
 
     <section id="auth-panel" class="card hidden" aria-label="Authentication">
       <h2 class="card-title">API Key Required</h2>
@@ -356,8 +601,120 @@
         <div id="events-list" class="toggle-list"></div>
       </section>
 
+      <section class="card">
+        <h2 class="card-title">Episode Batching</h2>
+        <p class="field-desc">Debounce bursts of matched episodes for the same series into a single summary notification.</p>
+
+        <label class="toggle-item" for="batching-enabled">
+          <span class="toggle-meta">
+            <span class="toggle-name">Enable Episode Batching</span>
+            <span class="toggle-desc">Combine bursts of matched episodes for the same series into a single summary embed.</span>
+          </span>
+          <input id="batching-enabled" type="checkbox">
+        </label>
+
+        <div class="field">
+          <label class="field-label" for="batching-window">Debounce Window (Seconds)</label>
+          <p class="field-desc">Wait this many seconds after the last matched episode before sending (5&ndash;300).</p>
+          <input id="batching-window" type="number" step="1" min="5" max="300" inputmode="numeric">
+          <p id="batching-window-error" class="field-error hidden" role="alert"></p>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="batching-maxwait">Max Wait (Seconds)</label>
+          <p class="field-desc">Maximum seconds from the first episode before flushing (5&ndash;600, &gt;= Debounce Window).</p>
+          <input id="batching-maxwait" type="number" step="1" min="5" max="600" inputmode="numeric">
+          <p id="batching-maxwait-error" class="field-error hidden" role="alert"></p>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="batching-minsize">Minimum Batch Size</label>
+          <p class="field-desc">Minimum episodes needed for a batch summary; smaller counts send individually (2&ndash;50).</p>
+          <input id="batching-minsize" type="number" step="1" min="2" max="50" inputmode="numeric">
+          <p id="batching-minsize-error" class="field-error hidden" role="alert"></p>
+        </div>
+      </section>
+
+      <footer class="actions-bar">
+        <div class="btn-group">
+          <button id="test-webhook-btn" type="button" class="btn-secondary">Test Webhook</button>
+        </div>
+        <div class="btn-group">
+          <button id="discard-btn" type="button" class="btn-secondary" disabled>Discard</button>
+          <button id="save-btn" type="submit" class="btn-primary" disabled>Save</button>
+        </div>
+      </footer>
+    </form>
+
+    <!-- Not a form: pressing Enter inside a template input must never submit anything. -->
+    <section id="templates-panel" class="container hidden" aria-label="Notification templates">
+      <section class="card">
+        <h2 class="card-title">Notification Templates</h2>
+        <p class="field-desc">Edit the Discord card layouts. Changes apply to new notifications once saved.</p>
+
+        <div class="template-toolbar">
+          <div class="field">
+            <label class="field-label" for="template-card-select">Notification Card</label>
+            <select id="template-card-select"></select>
+          </div>
+          <div class="btn-group" role="group" aria-label="Editor mode">
+            <button id="template-mode-visual-btn" type="button" class="btn-secondary" aria-pressed="true">Visual</button>
+            <button id="template-mode-raw-btn" type="button" class="btn-secondary" aria-pressed="false">Raw JSON</button>
+          </div>
+        </div>
+
+        <div id="template-visual-editor" class="template-editor">
+          <div class="field">
+            <label class="field-label" for="template-title">Title</label>
+            <input id="template-title" type="text" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="field-label" for="template-description">Description</label>
+            <textarea id="template-description" rows="3"></textarea>
+          </div>
+          <div class="field">
+            <label class="field-label" for="template-color-text">Colour</label>
+            <div class="input-row">
+              <input id="template-color-picker" type="color" value="#000000" aria-label="Pick a colour">
+              <input id="template-color-text" type="text" placeholder="#57F287" autocomplete="off">
+            </div>
+          </div>
+          <div class="check-row">
+            <label class="check-label"><input id="template-show-poster" type="checkbox"> Show poster</label>
+            <label class="check-label"><input id="template-show-backdrop" type="checkbox"> Show backdrop</label>
+          </div>
+          <div class="field">
+            <div class="fields-header">
+              <span class="field-label">Fields</span>
+              <span id="template-field-count" class="field-desc">0 / 25</span>
+            </div>
+            <div id="template-fields-list" class="fields-list"></div>
+            <div><button id="template-add-field-btn" type="button" class="btn-secondary">Add Field</button></div>
+          </div>
+        </div>
+
+        <div id="template-raw-editor" class="template-editor hidden">
+          <label class="field-label" for="template-raw-json">Card JSON (active card only)</label>
+          <textarea id="template-raw-json" class="mono" rows="18" spellcheck="false"></textarea>
+          <p id="template-raw-error" class="field-error hidden" role="alert"></p>
+        </div>
+      </section>
+
+      <details id="token-drawer" class="drawer">
+        <summary class="card-title">Token Reference</summary>
+        <div class="drawer-body">
+          <p class="field-desc">Choose a token to insert it at the cursor of the last field you edited, or to copy it.</p>
+          <div id="token-groups" class="token-groups"></div>
+        </div>
+      </details>
+
+      <section class="card">
+        <h2 class="card-title">Live Preview</h2>
+        <div id="embed-preview" class="embed-preview"></div>
+      </section>
+
       <div id="reset-confirm-box" class="confirm-box hidden" role="region" aria-label="Confirm template reset">
-        <span>Restore <code>templates.json</code> to the built-in default Discord card layouts?</span>
+        <span>Restore all notification templates to the built-in defaults? Unsaved template edits will be lost.</span>
         <div class="btn-group">
           <button id="reset-cancel-btn" type="button" class="btn-secondary">Cancel</button>
           <button id="reset-confirm-btn" type="button" class="btn-danger">Confirm Reset</button>
@@ -366,15 +723,14 @@
 
       <footer class="actions-bar">
         <div class="btn-group">
-          <button id="test-webhook-btn" type="button" class="btn-secondary">Test Webhook</button>
           <button id="reset-templates-btn" type="button" class="btn-warning">Reset Templates to Defaults</button>
         </div>
         <div class="btn-group">
-          <button id="discard-btn" type="button" class="btn-secondary" disabled>Discard</button>
-          <button id="save-btn" type="submit" class="btn-primary" disabled>Save</button>
+          <button id="templates-discard-btn" type="button" class="btn-secondary" disabled>Discard Changes</button>
+          <button id="templates-save-btn" type="button" class="btn-primary" disabled>Save Templates</button>
         </div>
       </footer>
-    </form>
+    </section>
   </main>
 
   <script>
@@ -384,6 +740,42 @@
       const PLUGIN_ID = '7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74';
       const SECRET_SENTINEL_PREFIX = '***SECRET-UNCHANGED';
       const SETTINGS_MARKER = '/Plugin/ShokoDenDen/Settings';
+      const WHOLE_NUMBER_PATTERN = /^\d+$/;
+      const TEMPLATES_PATH = '/Plugin/ShokoDenDen/Templates';
+      const TEMPLATE_CARDS = [
+        { key: 'EpisodeMatched', label: 'Episode Matched' },
+        { key: 'MovieMatched', label: 'Movie Matched' },
+        { key: 'EpisodesBatched', label: 'Episodes Batched' },
+        { key: 'SeriesAdded', label: 'Series Added' },
+        { key: 'ManualInteractionNeeded', label: 'Manual Interaction Needed' }
+      ];
+      const MAX_TEMPLATE_FIELDS = 25;
+      const TOKEN_GROUPS = [
+        { title: 'Embed', tokens: ['embed.title', 'embed.status', 'embed.url'] },
+        { title: 'Series', tokens: ['series.title', 'series.year', 'series.type', 'series.overview', 'series.rating', 'series.genres'] },
+        {
+          title: 'Episode & TMDB',
+          tokens: ['episode.code', 'episode.title', 'episode.overview', 'episode.air_date', 'tmdb.season', 'tmdb.episode', 'tmdb.season_padded', 'tmdb.episode_padded']
+        },
+        { title: 'Batch', tokens: ['batch.count', 'batch.episodes', 'batch.total_size', 'batch.groups', 'batch.qualities'] },
+        {
+          title: 'Media',
+          tokens: ['media.source', 'media.resolution', 'media.hdr', 'media.quality', 'media.video_codec', 'media.audio_codec', 'media.audio_channels', 'media.codecs', 'media.languages', 'media.subtitles']
+        },
+        {
+          title: 'Release & File',
+          tokens: ['release.group', 'release.provider', 'release.filename', 'release.code_block', 'file.name', 'file.path', 'file.size', 'file.ed2k']
+        },
+        { title: 'Links & Errors', tokens: ['links', 'link.anidb', 'link.tmdb', 'link.mal', 'link.imdb', 'error.message'] }
+      ];
+      const TOKEN_COPIED_FEEDBACK_MS = 1200;
+      const TOKEN_PATTERN = /\{([a-zA-Z0-9._-]+)\}/g;
+      const SAFE_LINK_PATTERN = /^https?:\/\//i;
+      // Discord embed limits, as enforced by TemplateRenderer.
+      const MAX_EMBED_TITLE_LENGTH = 256;
+      const MAX_EMBED_DESCRIPTION_LENGTH = 4096;
+      const MAX_EMBED_FIELD_NAME_LENGTH = 256;
+      const MAX_EMBED_FIELD_VALUE_LENGTH = 1024;
       const EVENT_DEFINITIONS = [
         { key: 'ReleaseSaved', label: 'Episode Matched (Release Saved)', desc: 'Notify when a video file is matched to an episode release.' },
         { key: 'MappingFailed', label: 'Manual Interaction Needed (Mapping Failed)', desc: 'Notify when automatic release matching fails without being cancelled.' },
@@ -391,7 +783,9 @@
         { key: 'VideoFileHashed', label: 'Video File Hashed', desc: 'Notify when a new video file finishes hashing.' },
         { key: 'VideoFileRelocated', label: 'Video File Relocated', desc: 'Notify when a video file is moved or renamed.' },
         { key: 'VideoFileDeleted', label: 'Video File Deleted', desc: 'Notify when a video file is deleted.' },
-        { key: 'SeriesAdded', label: 'Series Added', desc: 'Notify when a new series is added to the library.' }
+        { key: 'SeriesAdded', label: 'Series Added', desc: 'Notify when a new series is added to the library.' },
+        { key: 'ReleaseDeleted', label: 'Release Deleted', desc: 'Notify when a matched release is removed from a video file.' },
+        { key: 'SeriesRemoved', label: 'Series Removed', desc: 'Notify when a series is removed from the library.' }
       ];
       const THEME_VARS = [
         '--panel-background',
@@ -428,14 +822,69 @@
         webUiBaseUrl: document.getElementById('webui-base-url'),
         instanceName: document.getElementById('instance-name'),
         eventsList: document.getElementById('events-list'),
+        batchingEnabled: document.getElementById('batching-enabled'),
         resetConfirmBox: document.getElementById('reset-confirm-box'),
         resetCancelBtn: document.getElementById('reset-cancel-btn'),
         resetConfirmBtn: document.getElementById('reset-confirm-btn'),
         testWebhookBtn: document.getElementById('test-webhook-btn'),
         resetTemplatesBtn: document.getElementById('reset-templates-btn'),
         discardBtn: document.getElementById('discard-btn'),
-        saveBtn: document.getElementById('save-btn')
+        saveBtn: document.getElementById('save-btn'),
+        tabBar: document.getElementById('tab-bar'),
+        tabSettingsBtn: document.getElementById('tab-settings-btn'),
+        tabTemplatesBtn: document.getElementById('tab-templates-btn'),
+        templatesPanel: document.getElementById('templates-panel'),
+        templateCardSelect: document.getElementById('template-card-select'),
+        templateModeVisualBtn: document.getElementById('template-mode-visual-btn'),
+        templateModeRawBtn: document.getElementById('template-mode-raw-btn'),
+        templateVisualEditor: document.getElementById('template-visual-editor'),
+        templateTitle: document.getElementById('template-title'),
+        templateDescription: document.getElementById('template-description'),
+        templateColorPicker: document.getElementById('template-color-picker'),
+        templateColorText: document.getElementById('template-color-text'),
+        templateShowPoster: document.getElementById('template-show-poster'),
+        templateShowBackdrop: document.getElementById('template-show-backdrop'),
+        templateFieldsList: document.getElementById('template-fields-list'),
+        templateAddFieldBtn: document.getElementById('template-add-field-btn'),
+        templateFieldCount: document.getElementById('template-field-count'),
+        templateRawEditor: document.getElementById('template-raw-editor'),
+        templateRawJson: document.getElementById('template-raw-json'),
+        templateRawError: document.getElementById('template-raw-error'),
+        tokenGroups: document.getElementById('token-groups'),
+        embedPreview: document.getElementById('embed-preview'),
+        templatesDiscardBtn: document.getElementById('templates-discard-btn'),
+        templatesSaveBtn: document.getElementById('templates-save-btn')
       };
+
+      // Numeric batching settings; `fallback` mirrors the server defaults when the loaded config omits Batching.
+      const BATCHING_FIELDS = [
+        { key: 'WindowSeconds', label: 'Debounce Window (Seconds)', fallback: 15, input: document.getElementById('batching-window'), error: document.getElementById('batching-window-error') },
+        { key: 'MaxWaitSeconds', label: 'Max Wait (Seconds)', fallback: 60, input: document.getElementById('batching-maxwait'), error: document.getElementById('batching-maxwait-error') },
+        { key: 'MinimumBatchSize', label: 'Minimum Batch Size', fallback: 2, input: document.getElementById('batching-minsize'), error: document.getElementById('batching-minsize-error') }
+      ];
+
+      /** @typedef {{Name: string, Value: string, Inline: boolean}} TemplateField One embed field. */
+      /**
+       * @typedef {Object} TemplateCard One notification template.
+       * @property {string|null} Title
+       * @property {string|null} Description
+       * @property {string|null} Color `#RRGGBB` (or any text the server accepts), null for none.
+       * @property {boolean} ShowPoster
+       * @property {boolean} ShowBackdrop
+       * @property {TemplateField[]} Fields
+       */
+      /**
+       * @typedef {Object} TemplatesState Everything the Templates tab tracks.
+       * @property {boolean} loaded True once a GET succeeded; the editor is hidden until then.
+       * @property {Object<string, TemplateCard>|null} saved Last server copy, keyed by card key.
+       * @property {Object<string, Object<string, string|null>>} sampleTokens Sample token values per card key.
+       * @property {Object<string, TemplateCard>|null} draft Working copy being edited.
+       * @property {string|null} cleanSnapshot JSON of the draft when it was last clean.
+       * @property {string} activeCard Key of the card shown in the editor.
+       * @property {'visual'|'raw'} mode Active editor mode.
+       * @property {string|null} rawError Raw JSON parse/shape error, null when the JSON is valid.
+       * @property {HTMLElement|null} lastFocusedInput Target for token chip insertion.
+       */
 
       const state = {
         apiBase: deriveApiBase(),
@@ -444,8 +893,26 @@
         loadedConfig: null,
         cleanSnapshot: null,
         webhook: { sentinel: null, cleared: false },
-        busy: false
+        busy: false,
+        activeTab: 'settings',
+        settingsDirty: false,
+        /** @type {TemplatesState} */
+        templates: {
+          loaded: false,
+          saved: null,
+          sampleTokens: {},
+          draft: null,
+          cleanSnapshot: null,
+          activeCard: TEMPLATE_CARDS[0].key,
+          mode: 'visual',
+          rawError: null,
+          lastFocusedInput: null
+        }
       };
+
+      function fieldElementId(index, part) {
+        return `template-field-${index}-${part}`;
+      }
 
       function deriveApiBase() {
         const path = window.location.pathname || '';
@@ -604,13 +1071,20 @@
 
       function setBusy(busy) {
         state.busy = busy;
-        const controls = els.settingsForm.querySelectorAll('input, button');
+        const controls = [
+          ...els.settingsForm.querySelectorAll('input, button'),
+          ...els.templatesPanel.querySelectorAll('input, button, textarea, select'),
+          ...els.tabBar.querySelectorAll('button')
+        ];
         for (const el of controls) {
           el.disabled = busy;
         }
         els.authSubmitBtn.disabled = busy;
         els.authKeyInput.disabled = busy;
-        if (!busy) updateDirtyState();
+        if (!busy) {
+          updateDirtyState();
+          updateTemplatesControls();
+        }
       }
 
       function updateWebhookControls() {
@@ -650,7 +1124,7 @@
           discordWebhookUrl = null;
         }
 
-        // Seed from the loaded config so events without a checkbox (e.g. ReleaseDeleted, SeriesRemoved) survive a save.
+        // Seed from the loaded config so event keys this page does not render yet still survive a save.
         const enabledEvents = { ...(state.loadedConfig && state.loadedConfig.EnabledEvents) };
         for (const def of EVENT_DEFINITIONS) {
           const cb = document.getElementById(`evt-${def.key}`);
@@ -661,12 +1135,20 @@
           DiscordWebhookUrl: discordWebhookUrl,
           ShokoWebUiBaseUrl: els.webUiBaseUrl.value.trim() || null,
           InstanceName: els.instanceName.value.trim() || null,
-          EnabledEvents: enabledEvents
+          EnabledEvents: enabledEvents,
+          Batching: buildBatchingPayload()
         };
-        if (state.loadedConfig && state.loadedConfig.Batching) {
-          payload.Batching = state.loadedConfig.Batching;
-        }
         return payload;
+      }
+
+      /** Reads the batching controls; non-integer text is kept verbatim so dirty tracking works and save-time validation can reject it. */
+      function buildBatchingPayload() {
+        const batching = { Enabled: els.batchingEnabled.checked };
+        for (const field of BATCHING_FIELDS) {
+          const text = field.input.value.trim();
+          batching[field.key] = WHOLE_NUMBER_PATTERN.test(text) ? Number(text) : text;
+        }
+        return batching;
       }
 
       function normalizeForComparison(cfg) {
@@ -675,22 +1157,46 @@
         for (const def of EVENT_DEFINITIONS) {
           normalizedEvents[def.key] = Boolean(events[def.key]);
         }
+        const batching = cfg.Batching || {};
+        const normalizedBatching = { Enabled: Boolean(batching.Enabled) };
+        for (const field of BATCHING_FIELDS) {
+          normalizedBatching[field.key] = String(batching[field.key]);
+        }
         return JSON.stringify({
           DiscordWebhookUrl: cfg.DiscordWebhookUrl || '',
           ShokoWebUiBaseUrl: cfg.ShokoWebUiBaseUrl || '',
           InstanceName: cfg.InstanceName || '',
-          EnabledEvents: normalizedEvents
+          EnabledEvents: normalizedEvents,
+          Batching: normalizedBatching
         });
+      }
+
+      function clearBatchingFieldErrors() {
+        for (const field of BATCHING_FIELDS) {
+          field.error.textContent = '';
+          field.error.classList.add('hidden');
+        }
       }
 
       function updateDirtyState() {
         if (!state.cleanSnapshot) return;
         const dirty = normalizeForComparison(buildPayload()) !== state.cleanSnapshot;
-        els.dirtyBadge.classList.toggle('hidden', !dirty);
+        state.settingsDirty = dirty;
+        refreshDirtyBadge();
         if (!state.busy) {
           els.saveBtn.disabled = !dirty;
           els.discardBtn.disabled = !dirty;
         }
+      }
+
+      function isTemplatesDirty() {
+        const templates = state.templates;
+        return templates.loaded && JSON.stringify(templates.draft) !== templates.cleanSnapshot;
+      }
+
+      /** The header badge covers both tabs so unsaved work on the hidden tab is never forgotten. */
+      function refreshDirtyBadge() {
+        els.dirtyBadge.classList.toggle('hidden', !(state.settingsDirty || isTemplatesDirty()));
       }
 
       function applyConfigToForm(config) {
@@ -713,7 +1219,14 @@
           if (cb) cb.checked = Boolean(events[def.key]);
         }
 
-        els.resetConfirmBox.classList.add('hidden');
+        const batching = config.Batching || {};
+        els.batchingEnabled.checked = Boolean(batching.Enabled);
+        for (const field of BATCHING_FIELDS) {
+          const stored = batching[field.key];
+          field.input.value = String(stored === undefined || stored === null ? field.fallback : stored);
+        }
+        clearBatchingFieldErrors();
+
         updateWebhookControls();
         state.cleanSnapshot = normalizeForComparison(buildPayload());
         updateDirtyState();
@@ -773,24 +1286,31 @@
         return lines;
       }
 
+      /** Hides every authenticated view (tabs, settings, templates) and prompts for an API key. */
+      function showAuthPanel() {
+        state.apiKey = '';
+        state.activeTab = 'settings';
+        renderActiveTab();
+        els.dirtyBadge.classList.add('hidden');
+        els.settingsForm.classList.add('hidden');
+        els.templatesPanel.classList.add('hidden');
+        els.tabBar.classList.add('hidden');
+        els.authPanel.classList.remove('hidden');
+      }
+
       function handleAuthOrError(err) {
         if (err.status === 401) {
-          state.apiKey = '';
-          els.dirtyBadge.classList.add('hidden');
-          els.settingsForm.classList.add('hidden');
-          els.authPanel.classList.remove('hidden');
+          showAuthPanel();
           showBanner('Warning', 'API Key Required', [err.message]);
           return;
         }
         if (err.status === 403) {
-          state.apiKey = '';
-          els.dirtyBadge.classList.add('hidden');
-          els.settingsForm.classList.add('hidden');
-          els.authPanel.classList.remove('hidden');
+          showAuthPanel();
           showBanner('Danger', 'Access Denied', ['Administrator privileges required.']);
           return;
         }
-        const extra = formatValidationErrors(err.data && err.data.errors);
+        // Configuration errors use lower-case `errors`; the Templates endpoint uses `Errors`.
+        const extra = formatValidationErrors(err.data && (err.data.errors || err.data.Errors));
         showBanner('Danger', 'Error', extra.length > 0 ? extra : [err.message || 'An unexpected error occurred.']);
       }
 
@@ -808,7 +1328,8 @@
 
           const config = await apiFetch(`/Configuration/${encodeURIComponent(state.configId)}`);
           els.authPanel.classList.add('hidden');
-          els.settingsForm.classList.remove('hidden');
+          els.tabBar.classList.remove('hidden');
+          renderActiveTab();
           applyConfigToForm(config);
         } catch (err) {
           handleAuthOrError(err);
@@ -817,18 +1338,46 @@
         }
       }
 
+      /** Writes server-side `Batching.<Key>` validation messages beside their inputs. */
+      function showBatchingFieldErrors(errorMap) {
+        if (!errorMap || typeof errorMap !== 'object') return;
+        for (const field of BATCHING_FIELDS) {
+          const messages = errorMap[`Batching.${field.key}`];
+          if (!Array.isArray(messages) || messages.length === 0) continue;
+          field.error.textContent = messages.join(' ');
+          field.error.classList.remove('hidden');
+        }
+      }
+
+      /** Client-side whole-number check; range rules stay with the server. Returns true when every input is valid. */
+      function validateBatchingInputs() {
+        const lines = [];
+        for (const field of BATCHING_FIELDS) {
+          if (WHOLE_NUMBER_PATTERN.test(field.input.value.trim())) continue;
+          field.error.textContent = 'Enter a whole number.';
+          field.error.classList.remove('hidden');
+          lines.push(`${field.label}: Enter a whole number.`);
+        }
+        if (lines.length > 0) showBanner('Danger', 'Validation Failed', lines);
+        return lines.length === 0;
+      }
+
       async function renderActionResult(result, fallbackSuccess) {
         const validationLines = formatValidationErrors(result && result.ValidationErrors);
 
         if (validationLines.length > 0) {
+          showBatchingFieldErrors(result.ValidationErrors);
           showBanner('Danger', 'Validation Failed', validationLines);
           return false;
         }
 
+        let succeeded = true;
         if (result && Array.isArray(result.Messages) && result.Messages.length > 0) {
           const first = result.Messages[0];
           const lines = result.Messages.map(m => m.Message).filter(Boolean);
           showBanner(first.Theme || 'Primary', first.Title || null, lines);
+          // Shoko reports a failed action as HTTP 200 with a Danger message.
+          succeeded = String(first.Theme).toLowerCase() !== 'danger';
         } else if (fallbackSuccess) {
           showBanner('Important', null, [fallbackSuccess]);
         }
@@ -836,13 +1385,15 @@
         if (result && result.Refresh) {
           await discoverAndLoad(true);
         }
-        return true;
+        return succeeded;
       }
 
       async function saveConfiguration(event) {
         event.preventDefault();
         if (state.busy || !state.configId) return;
         clearBanner();
+        clearBatchingFieldErrors();
+        if (!validateBatchingInputs()) return;
         setBusy(true);
         try {
           const payload = buildPayload();
@@ -861,17 +1412,652 @@
         }
       }
 
+      /** Runs a configuration action; resolves true only when the request completed and the server did not report failure. */
       async function invokeAction(actionName, bodyPayload, fallbackSuccess) {
-        if (state.busy || !state.configId) return;
+        if (state.busy || !state.configId) return false;
         clearBanner();
         setBusy(true);
+        let completed = false;
         try {
           const query = `actionName=${encodeURIComponent(actionName)}`;
           const result = await apiFetch(`/Configuration/${encodeURIComponent(state.configId)}/PerformAction?${query}`, {
             method: 'POST',
             body: JSON.stringify(bodyPayload)
           });
-          await renderActionResult(result, fallbackSuccess);
+          completed = await renderActionResult(result, fallbackSuccess);
+        } catch (err) {
+          handleAuthOrError(err);
+        } finally {
+          setBusy(false);
+        }
+        return completed;
+      }
+
+      // ---- Tabs -------------------------------------------------------------------------------------------------
+
+      function renderActiveTab() {
+        const onSettings = state.activeTab === 'settings';
+        els.settingsForm.classList.toggle('hidden', !onSettings);
+        // The editor needs a loaded draft, so it stays hidden after a failed load.
+        els.templatesPanel.classList.toggle('hidden', onSettings || !state.templates.loaded);
+        els.tabSettingsBtn.setAttribute('aria-selected', String(onSettings));
+        els.tabTemplatesBtn.setAttribute('aria-selected', String(!onSettings));
+      }
+
+      /** Switches tab without touching drafts; templates are fetched lazily on first visit. */
+      function selectTab(tab) {
+        if (state.busy) return;
+        state.activeTab = tab;
+        renderActiveTab();
+        if (tab === 'templates' && !state.templates.loaded) loadTemplates();
+      }
+
+      // ---- Template model ---------------------------------------------------------------------------------------
+
+      function readNullableText(value, name) {
+        if (value === undefined || value === null) return null;
+        if (typeof value !== 'string') throw new Error(`${name} must be a string or null.`);
+        return value;
+      }
+
+      /** Accepts the numeric colours the server may emit and returns them as `#RRGGBB`. */
+      function readColor(value) {
+        if (typeof value !== 'number') return readNullableText(value, 'Color');
+        if (!Number.isInteger(value)) throw new Error('Color must be a string, a whole number or null.');
+        return value >= 0 && value <= 0xFFFFFF ? formatHexColour(value).toUpperCase() : String(value);
+      }
+
+      /** Returns `fallback` when the value is absent; anything else must be a real boolean (so `"false"` is rejected). */
+      function readBoolean(value, fallback, name) {
+        if (value === undefined) return fallback;
+        if (typeof value !== 'boolean') throw new Error(`${name} must be true or false.`);
+        return value;
+      }
+
+      /**
+       * Validates the raw `Fields` array.
+       * @param {*} rawFields Value of the card's `Fields` key (undefined means no fields).
+       * @returns {TemplateField[]} Canonical fields; throws an Error with a readable message when malformed.
+       */
+      function readFields(rawFields) {
+        if (rawFields === undefined) return [];
+        if (!Array.isArray(rawFields)) throw new Error('Fields must be an array.');
+        return rawFields.map((field, index) => {
+          if (!field || typeof field !== 'object' || Array.isArray(field)) {
+            throw new Error(`Fields[${index}] must be an object.`);
+          }
+          if (typeof field.Name !== 'string' || typeof field.Value !== 'string') {
+            throw new Error(`Fields[${index}] needs a text Name and Value.`);
+          }
+          return { Name: field.Name, Value: field.Value, Inline: readBoolean(field.Inline, false, `Field ${index + 1} Inline`) };
+        });
+      }
+
+      /**
+       * Validates one raw card and returns it in the canonical shape (unknown keys dropped, missing keys defaulted).
+       * @param {*} raw Parsed JSON for one card.
+       * @returns {TemplateCard} The canonical card; throws an Error with a readable message when malformed.
+       */
+      function normaliseTemplate(raw) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('A template must be a JSON object.');
+        return {
+          Title: readNullableText(raw.Title, 'Title'),
+          Description: readNullableText(raw.Description, 'Description'),
+          Color: readColor(raw.Color),
+          ShowPoster: readBoolean(raw.ShowPoster, true, 'ShowPoster'),
+          ShowBackdrop: readBoolean(raw.ShowBackdrop, true, 'ShowBackdrop'),
+          Fields: readFields(raw.Fields)
+        };
+      }
+
+      function normaliseTemplateSet(rawSet) {
+        if (!rawSet || typeof rawSet !== 'object') throw new Error('The server returned no templates.');
+        const templateSet = {};
+        for (const card of TEMPLATE_CARDS) {
+          try {
+            templateSet[card.key] = normaliseTemplate(rawSet[card.key]);
+          } catch (err) {
+            throw new Error(`${card.label}: ${err.message}`);
+          }
+        }
+        return templateSet;
+      }
+
+      function cloneTemplateSet(templateSet) {
+        return JSON.parse(JSON.stringify(templateSet));
+      }
+
+      /** Makes the draft an exact copy of the saved set and refreshes every template view. */
+      function resetDraftFromSaved() {
+        const templates = state.templates;
+        templates.draft = cloneTemplateSet(templates.saved);
+        templates.cleanSnapshot = JSON.stringify(templates.draft);
+        setRawError(null);
+        refreshTemplateEditors();
+      }
+
+      function activeDraft() {
+        return state.templates.draft[state.templates.activeCard];
+      }
+
+      function activeCardJson() {
+        return JSON.stringify(activeDraft(), null, 2);
+      }
+
+      function refreshTemplateEditors() {
+        renderTemplateEditor();
+        if (state.templates.mode === 'raw') els.templateRawJson.value = activeCardJson();
+        renderPreview();
+        updateTemplatesControls();
+      }
+
+      // ---- Token reference --------------------------------------------------------------------------------------
+
+      function renderTokenChips() {
+        const fragment = document.createDocumentFragment();
+        for (const group of TOKEN_GROUPS) {
+          const groupElement = document.createElement('div');
+          const heading = document.createElement('h3');
+          heading.className = 'token-group-title';
+          heading.textContent = group.title;
+
+          const chipList = document.createElement('div');
+          chipList.className = 'token-chip-list';
+          for (const token of group.tokens) {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'token-chip';
+            chip.id = `token-chip-${token}`;
+            chip.dataset.token = token;
+            chip.textContent = `{${token}}`;
+            chip.addEventListener('click', () => onTokenChipClick(chip));
+            chipList.appendChild(chip);
+          }
+
+          groupElement.append(heading, chipList);
+          fragment.appendChild(groupElement);
+        }
+        els.tokenGroups.replaceChildren(fragment);
+      }
+
+      function trackLastFocusedInput(input) {
+        input.addEventListener('focus', () => {
+          state.templates.lastFocusedInput = input;
+        });
+      }
+
+      /**
+       * Replaces the current selection (or appends when there is none) and lets the normal input handler update the draft.
+       * @param {HTMLInputElement|HTMLTextAreaElement} input Target text control.
+       * @param {string} tokenText Token including braces, e.g. `{series.title}`.
+       */
+      function insertTokenAtCaret(input, tokenText) {
+        const value = input.value;
+        const start = input.selectionStart === null ? value.length : input.selectionStart;
+        const end = input.selectionEnd === null ? value.length : input.selectionEnd;
+        input.value = value.slice(0, start) + tokenText + value.slice(end);
+        const caret = start + tokenText.length;
+        input.setSelectionRange(caret, caret);
+        input.focus();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+
+      async function copyTokenToClipboard(chip, tokenText) {
+        try {
+          if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+            throw new Error('The clipboard is not available in this context.');
+          }
+          await navigator.clipboard.writeText(tokenText);
+        } catch (err) {
+          console.debug('Unable to copy token to the clipboard:', err);
+          showBanner('Warning', null, ["Couldn't copy the token to the clipboard. Click a template field first, then choose a token."]);
+          return;
+        }
+        chip.textContent = 'Copied!';
+        setTimeout(() => {
+          chip.textContent = tokenText;
+        }, TOKEN_COPIED_FEEDBACK_MS);
+      }
+
+      function onTokenChipClick(chip) {
+        const tokenText = `{${chip.dataset.token}}`;
+        const target = state.templates.lastFocusedInput;
+        if (target && !target.disabled) {
+          insertTokenAtCaret(target, tokenText);
+        } else {
+          copyTokenToClipboard(chip, tokenText);
+        }
+      }
+
+      // ---- Raw JSON mode ----------------------------------------------------------------------------------------
+
+      function setRawError(message) {
+        state.templates.rawError = message;
+        els.templateRawError.textContent = message === null ? '' : message;
+        els.templateRawError.classList.toggle('hidden', message === null);
+      }
+
+      /** Returns true (after warning) when an invalid Raw JSON edit must be fixed before navigating away. */
+      function refuseWhileRawInvalid() {
+        if (state.templates.rawError === null) return false;
+        showBanner('Warning', null, ['Fix the JSON error before leaving Raw JSON mode.']);
+        return true;
+      }
+
+      function renderEditorMode() {
+        const rawMode = state.templates.mode === 'raw';
+        els.templateVisualEditor.classList.toggle('hidden', rawMode);
+        els.templateRawEditor.classList.toggle('hidden', !rawMode);
+        els.templateModeVisualBtn.setAttribute('aria-pressed', String(!rawMode));
+        els.templateModeRawBtn.setAttribute('aria-pressed', String(rawMode));
+        if (rawMode) {
+          els.templateRawJson.value = activeCardJson();
+        } else {
+          renderTemplateEditor();
+        }
+      }
+
+      function setEditorMode(mode) {
+        const templates = state.templates;
+        if (!templates.loaded || mode === templates.mode || refuseWhileRawInvalid()) return;
+        templates.mode = mode;
+        templates.lastFocusedInput = null;
+        renderEditorMode();
+      }
+
+      /** Applies a Raw JSON edit to the draft; invalid JSON keeps the last valid draft and blocks saving. */
+      function applyRawJsonEdit() {
+        try {
+          state.templates.draft[state.templates.activeCard] = normaliseTemplate(JSON.parse(els.templateRawJson.value));
+          setRawError(null);
+        } catch (err) {
+          setRawError(err.message);
+        }
+        onTemplateEdited();
+      }
+
+      // ---- Colour helpers (mirror TemplateRenderer.ParseColor) --------------------------------------------------
+
+      function parseHexRgb(hex) {
+        const expanded = hex.length === 3 ? hex.split('').map((digit) => digit + digit).join('') : hex;
+        return /^[0-9a-fA-F]{6}$/.test(expanded) ? parseInt(expanded, 16) : null;
+      }
+
+      /**
+       * Parses `#RGB`, `#RRGGBB`, `0x…`, bare six-digit hex or a decimal integer like the server does.
+       * @param {*} rawColor Colour text from the template.
+       * @returns {number|null} RGB integer (0..0xFFFFFF), or null when the server would not accept it.
+       */
+      function parseColor(rawColor) {
+        if (typeof rawColor !== 'string') return null;
+        const text = rawColor.trim();
+        if (text === '') return null;
+        if (text.startsWith('#')) return parseHexRgb(text.slice(1));
+        if (/^0x/i.test(text)) return parseHexRgb(text.slice(2));
+        if (text.length === 6) {
+          const hexColor = parseHexRgb(text);
+          if (hexColor !== null) return hexColor;
+        }
+        if (/^[+-]?\d+$/.test(text)) {
+          const numeric = parseInt(text, 10);
+          if (numeric >= 0 && numeric <= 0xFFFFFF) return numeric;
+        }
+        return null;
+      }
+
+      /**
+       * @param {number} rgb RGB integer (0..0xFFFFFF).
+       * @returns {string} Lower-case `#rrggbb`, the form `<input type="color">` requires.
+       */
+      function formatHexColour(rgb) {
+        return `#${rgb.toString(16).padStart(6, '0')}`;
+      }
+
+      // ---- Visual editor ----------------------------------------------------------------------------------------
+
+      function populateCardSelect() {
+        for (const card of TEMPLATE_CARDS) {
+          const option = document.createElement('option');
+          option.value = card.key;
+          option.textContent = card.label;
+          els.templateCardSelect.appendChild(option);
+        }
+        els.templateCardSelect.value = state.templates.activeCard;
+      }
+
+      /** Rebuilds every visual input from the active card. Only call on structural changes, never while typing. */
+      function renderTemplateEditor() {
+        const template = activeDraft();
+        els.templateCardSelect.value = state.templates.activeCard;
+        els.templateTitle.value = template.Title === null ? '' : template.Title;
+        els.templateDescription.value = template.Description === null ? '' : template.Description;
+        els.templateColorText.value = template.Color === null ? '' : template.Color;
+        const rgb = parseColor(template.Color);
+        els.templateColorPicker.value = rgb === null ? '#000000' : formatHexColour(rgb);
+        els.templateShowPoster.checked = template.ShowPoster;
+        els.templateShowBackdrop.checked = template.ShowBackdrop;
+        renderFieldList();
+      }
+
+      function createFieldTextInput(index, part, placeholder, initialValue, applyValue) {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.id = fieldElementId(index, part);
+        input.placeholder = placeholder;
+        input.value = initialValue;
+        input.dataset.fieldInput = 'true';
+        input.setAttribute('aria-label', `Field ${index + 1} ${part}`);
+        trackLastFocusedInput(input);
+        input.addEventListener('input', () => {
+          applyValue(input.value);
+          onTemplateEdited();
+        });
+        return input;
+      }
+
+      function createFieldButton(index, action, text, ariaLabel, onClick) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = fieldElementId(index, action);
+        button.textContent = text;
+        button.setAttribute('aria-label', ariaLabel);
+        button.addEventListener('click', onClick);
+        return button;
+      }
+
+      function createFieldRow(field, index) {
+        const row = document.createElement('div');
+        row.className = 'field-row';
+
+        const nameInput = createFieldTextInput(index, 'name', 'Name', field.Name, (value) => {
+          activeDraft().Fields[index].Name = value;
+        });
+        const valueInput = createFieldTextInput(index, 'value', 'Value', field.Value, (value) => {
+          activeDraft().Fields[index].Value = value;
+        });
+
+        const inlineLabel = document.createElement('label');
+        inlineLabel.className = 'check-label';
+        inlineLabel.htmlFor = fieldElementId(index, 'inline');
+        const inlineCheckbox = document.createElement('input');
+        inlineCheckbox.type = 'checkbox';
+        inlineCheckbox.id = fieldElementId(index, 'inline');
+        inlineCheckbox.checked = field.Inline;
+        inlineCheckbox.addEventListener('change', () => {
+          activeDraft().Fields[index].Inline = inlineCheckbox.checked;
+          onTemplateEdited();
+        });
+        const inlineText = document.createElement('span');
+        inlineText.textContent = 'Inline';
+        inlineLabel.append(inlineCheckbox, inlineText);
+
+        const actions = document.createElement('div');
+        actions.className = 'field-row-actions';
+        actions.append(
+          inlineLabel,
+          createFieldButton(index, 'up', 'Move Up', `Move field ${index + 1} up`, () => moveField(index, -1)),
+          createFieldButton(index, 'down', 'Move Down', `Move field ${index + 1} down`, () => moveField(index, 1)),
+          createFieldButton(index, 'remove', 'Remove', `Remove field ${index + 1}`, () => removeField(index))
+        );
+
+        row.append(nameInput, valueInput, actions);
+        return row;
+      }
+
+      /** Rebuilds the field rows from the active card. Structural changes only; typing must never call this. */
+      function renderFieldList() {
+        const fields = activeDraft().Fields;
+        const lastFocused = state.templates.lastFocusedInput;
+        if (lastFocused && lastFocused.dataset.fieldInput) state.templates.lastFocusedInput = null;
+        const fragment = document.createDocumentFragment();
+        fields.forEach((field, index) => fragment.appendChild(createFieldRow(field, index)));
+        els.templateFieldsList.replaceChildren(fragment);
+        updateFieldControls();
+      }
+
+      /** Keeps the count, Add, Move Up and Move Down states in line with the field list. */
+      function updateFieldControls() {
+        if (!state.templates.loaded) return;
+        const fieldCount = activeDraft().Fields.length;
+        els.templateFieldCount.textContent = `${fieldCount} / ${MAX_TEMPLATE_FIELDS}`;
+        els.templateAddFieldBtn.disabled = state.busy || fieldCount >= MAX_TEMPLATE_FIELDS;
+        for (let index = 0; index < fieldCount; index += 1) {
+          document.getElementById(fieldElementId(index, 'up')).disabled = state.busy || index === 0;
+          document.getElementById(fieldElementId(index, 'down')).disabled = state.busy || index === fieldCount - 1;
+        }
+      }
+
+      function commitFieldStructureChange() {
+        renderFieldList();
+        onTemplateEdited();
+      }
+
+      function addField() {
+        const fields = activeDraft().Fields;
+        if (fields.length >= MAX_TEMPLATE_FIELDS) return;
+        fields.push({ Name: '', Value: '', Inline: true });
+        commitFieldStructureChange();
+        document.getElementById(fieldElementId(fields.length - 1, 'name')).focus();
+      }
+
+      function removeField(index) {
+        activeDraft().Fields.splice(index, 1);
+        commitFieldStructureChange();
+      }
+
+      function moveField(index, offset) {
+        const fields = activeDraft().Fields;
+        const target = index + offset;
+        if (target < 0 || target >= fields.length) return;
+        [fields[index], fields[target]] = [fields[target], fields[index]];
+        commitFieldStructureChange();
+        // Keep keyboard focus on the moved row, falling back to the opposite button when the row hit an end.
+        const preferred = document.getElementById(fieldElementId(target, offset < 0 ? 'up' : 'down'));
+        const fallback = document.getElementById(fieldElementId(target, offset < 0 ? 'down' : 'up'));
+        (preferred.disabled ? fallback : preferred).focus();
+      }
+
+      /** Called after every draft edit: updates preview and dirty state without re-rendering the inputs being typed in. */
+      function onTemplateEdited() {
+        renderPreview();
+        updateTemplatesControls();
+      }
+
+      function wireVisualEditorInputs() {
+        els.templateTitle.addEventListener('input', () => {
+          activeDraft().Title = els.templateTitle.value === '' ? null : els.templateTitle.value;
+          onTemplateEdited();
+        });
+
+        els.templateDescription.addEventListener('input', () => {
+          activeDraft().Description = els.templateDescription.value === '' ? null : els.templateDescription.value;
+          onTemplateEdited();
+        });
+
+        els.templateColorPicker.addEventListener('input', () => {
+          const pickedColour = els.templateColorPicker.value.toUpperCase();
+          els.templateColorText.value = pickedColour;
+          activeDraft().Color = pickedColour;
+          onTemplateEdited();
+        });
+
+        els.templateColorText.addEventListener('input', () => {
+          const typedColour = els.templateColorText.value.trim();
+          activeDraft().Color = typedColour === '' ? null : typedColour;
+          const rgb = parseColor(typedColour);
+          if (rgb !== null) els.templateColorPicker.value = formatHexColour(rgb);
+          onTemplateEdited();
+        });
+
+        els.templateShowPoster.addEventListener('change', () => {
+          activeDraft().ShowPoster = els.templateShowPoster.checked;
+          onTemplateEdited();
+        });
+
+        els.templateShowBackdrop.addEventListener('change', () => {
+          activeDraft().ShowBackdrop = els.templateShowBackdrop.checked;
+          onTemplateEdited();
+        });
+      }
+
+      // ---- Live preview -----------------------------------------------------------------------------------------
+
+      /** Creates a preview element; text is always assigned via textContent so template input is never parsed as markup. */
+      function createPreviewElement(tag, className, id, text) {
+        const element = document.createElement(tag);
+        element.className = className;
+        if (id) element.id = id;
+        if (text !== undefined) element.textContent = text;
+        return element;
+      }
+
+      /** Rebuilds the embed preview from the active draft card and its sample tokens (empty until templates load). */
+      function renderPreview() {
+        const templates = state.templates;
+        if (!templates.loaded) {
+          els.embedPreview.replaceChildren();
+          return;
+        }
+        const template = activeDraft();
+        const tokens = templates.sampleTokens[templates.activeCard] || {};
+
+        const embed = createPreviewElement('div', template.ShowPoster ? 'embed has-poster' : 'embed');
+        const rgb = parseColor(template.Color);
+        embed.style.borderLeftColor = rgb === null ? 'var(--panel-border)' : formatHexColour(rgb);
+        embed.append(createPreviewElement('div', 'embed-author', 'preview-author', els.instanceName.value.trim() || 'ShokoDenDen'));
+
+        const title = truncateText(renderTemplateText(template.Title, tokens).text, MAX_EMBED_TITLE_LENGTH);
+        if (title.trim() !== '') embed.append(createPreviewTitle(title, tokens['embed.url']));
+
+        // shortcut: preview shows Discord markdown as plain text
+        const description = truncateText(renderTemplateText(template.Description, tokens).text, MAX_EMBED_DESCRIPTION_LENGTH);
+        if (description.trim() !== '') {
+          embed.append(createPreviewElement('div', 'embed-description', 'preview-description', description));
+        }
+
+        // shortcut: preview skips Discord's 6000-char total embed budget, upgrade if users report mismatches
+        embed.append(createPreviewFields(template.Fields, tokens));
+        if (template.ShowPoster) embed.append(createPreviewElement('div', 'embed-placeholder embed-poster', 'preview-poster', 'Poster'));
+        if (template.ShowBackdrop) embed.append(createPreviewElement('div', 'embed-placeholder embed-backdrop', 'preview-backdrop', 'Backdrop'));
+        embed.append(createPreviewElement('div', 'embed-footer', 'preview-footer', 'ShokoDenDen'));
+        els.embedPreview.replaceChildren(embed);
+      }
+
+      /**
+       * Matches TemplateRenderer.Truncate: cut to the limit and end with an ellipsis.
+       * @param {string} text Text to shorten.
+       * @param {number} maxLength Maximum length of the result.
+       * @returns {string} The text, or its truncated form.
+       */
+      function truncateText(text, maxLength) {
+        if (text.length <= maxLength) return text;
+        return maxLength <= 3 ? text.slice(0, maxLength) : `${text.slice(0, maxLength - 3)}...`;
+      }
+
+      /** The title becomes a link only for an http(s) URL, so a template can never produce a script URL. */
+      function createPreviewTitle(titleText, embedUrl) {
+        const url = typeof embedUrl === 'string' ? embedUrl.trim() : '';
+        if (!SAFE_LINK_PATTERN.test(url)) return createPreviewElement('div', 'embed-title', 'preview-title', titleText);
+
+        const link = createPreviewElement('a', 'embed-title', 'preview-title', titleText);
+        link.setAttribute('href', url);
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener noreferrer');
+        return link;
+      }
+
+      /** Mirrors TemplateRenderer: drop blank fields and fields whose tokens all resolved empty, cap at 25. */
+      function createPreviewFields(fields, tokens) {
+        const container = createPreviewElement('div', 'embed-fields', 'preview-fields');
+        for (const field of fields) {
+          if (container.children.length >= MAX_TEMPLATE_FIELDS) break;
+          const name = renderTemplateText(field.Name, tokens);
+          const value = renderTemplateText(field.Value, tokens);
+          if (name.text.trim() === '' || value.text.trim() === '') continue;
+          if (value.tokenCount > 0 && value.resolvedCount === 0) continue;
+          if (name.tokenCount > 0 && name.resolvedCount === 0) continue;
+
+          const element = createPreviewElement('div', field.Inline ? 'embed-field inline' : 'embed-field');
+          element.append(
+            createPreviewElement('div', 'embed-field-name', '', truncateText(name.text, MAX_EMBED_FIELD_NAME_LENGTH)),
+            createPreviewElement('div', 'embed-field-value', '', truncateText(value.text, MAX_EMBED_FIELD_VALUE_LENGTH))
+          );
+          container.append(element);
+        }
+        return container;
+      }
+
+      /**
+       * Substitutes `{token}` placeholders from the sample tokens (missing or null tokens render as empty).
+       * @param {string|null} template Template text.
+       * @param {Object<string, string|null>} tokens Sample token values keyed by token name.
+       * @returns {{text: string, tokenCount: number, resolvedCount: number}} Rendered text plus token statistics.
+       */
+      function renderTemplateText(template, tokens) {
+        const result = { text: '', tokenCount: 0, resolvedCount: 0 };
+        if (!template) return result;
+        result.text = template.replace(TOKEN_PATTERN, (_, tokenName) => {
+          result.tokenCount += 1;
+          const resolved = Object.prototype.hasOwnProperty.call(tokens, tokenName) && typeof tokens[tokenName] === 'string'
+            ? tokens[tokenName]
+            : '';
+          if (resolved.trim() !== '') result.resolvedCount += 1;
+          return resolved;
+        });
+        return result;
+      }
+
+      /** Enables or disables template buttons from the current dirty/raw-error state (never while a request is running). */
+      function updateTemplatesControls() {
+        const dirty = isTemplatesDirty();
+        refreshDirtyBadge();
+        if (state.busy) return;
+        els.templatesSaveBtn.disabled = !dirty || state.templates.rawError !== null;
+        // An invalid Raw JSON edit leaves the draft unchanged, so Discard must still be offered to escape it.
+        els.templatesDiscardBtn.disabled = !dirty && state.templates.rawError === null;
+        updateFieldControls();
+      }
+
+      /**
+       * PUTs the full draft set; on success the server's echo becomes the new saved baseline.
+       * @returns {Promise<void>} Resolves once the request has settled; failures are shown in the banner.
+       */
+      async function saveTemplates() {
+        if (state.busy || !state.templates.loaded) return;
+        clearBanner();
+        setBusy(true);
+        try {
+          const result = await apiFetch(TEMPLATES_PATH, {
+            method: 'PUT',
+            body: JSON.stringify(state.templates.draft)
+          });
+          state.templates.saved = normaliseTemplateSet(result && result.Templates);
+          resetDraftFromSaved();
+          showBanner('Important', null, ['Templates saved.']);
+        } catch (err) {
+          handleAuthOrError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      /**
+       * Fetches the saved templates and sample tokens, then shows the editor.
+       * @param {boolean} [preserveBanner=false] Keep the current banner (used after a reset action).
+       * @returns {Promise<void>} Resolves once the request has settled; failures are shown in the banner.
+       */
+      async function loadTemplates(preserveBanner = false) {
+        if (!preserveBanner) clearBanner();
+        setBusy(true);
+        try {
+          const data = await apiFetch(TEMPLATES_PATH);
+          if (!data || typeof data !== 'object') throw new Error('The server returned an unexpected templates response.');
+          const templates = state.templates;
+          templates.saved = normaliseTemplateSet(data.Templates);
+          templates.sampleTokens = data.SampleTokens && typeof data.SampleTokens === 'object' ? data.SampleTokens : {};
+          templates.loaded = true;
+          renderActiveTab();
+          resetDraftFromSaved();
         } catch (err) {
           handleAuthOrError(err);
         } finally {
@@ -880,6 +2066,34 @@
       }
 
       function wireEvents() {
+        els.tabSettingsBtn.addEventListener('click', () => selectTab('settings'));
+        els.tabTemplatesBtn.addEventListener('click', () => selectTab('templates'));
+
+        els.templateCardSelect.addEventListener('change', () => {
+          if (refuseWhileRawInvalid()) {
+            els.templateCardSelect.value = state.templates.activeCard;
+            return;
+          }
+          state.templates.activeCard = els.templateCardSelect.value;
+          refreshTemplateEditors();
+        });
+
+        els.templateModeVisualBtn.addEventListener('click', () => setEditorMode('visual'));
+        els.templateModeRawBtn.addEventListener('click', () => setEditorMode('raw'));
+        els.templateRawJson.addEventListener('input', applyRawJsonEdit);
+
+        for (const input of [els.templateTitle, els.templateDescription, els.templateColorText, els.templateRawJson]) {
+          trackLastFocusedInput(input);
+        }
+        wireVisualEditorInputs();
+        els.templateAddFieldBtn.addEventListener('click', addField);
+        els.templatesSaveBtn.addEventListener('click', saveTemplates);
+        els.templatesDiscardBtn.addEventListener('click', () => {
+          if (!state.templates.loaded) return;
+          clearBanner();
+          resetDraftFromSaved();
+        });
+
         els.authForm.addEventListener('submit', async (event) => {
           event.preventDefault();
           const key = els.authKeyInput.value.trim();
@@ -917,7 +2131,14 @@
         });
 
         els.webUiBaseUrl.addEventListener('input', updateDirtyState);
-        els.instanceName.addEventListener('input', updateDirtyState);
+        els.instanceName.addEventListener('input', () => {
+          updateDirtyState();
+          renderPreview();
+        });
+        els.batchingEnabled.addEventListener('change', updateDirtyState);
+        for (const field of BATCHING_FIELDS) {
+          field.input.addEventListener('input', updateDirtyState);
+        }
 
         els.discardBtn.addEventListener('click', () => {
           if (!state.loadedConfig) return;
@@ -927,9 +2148,13 @@
 
         els.settingsForm.addEventListener('submit', saveConfiguration);
 
-        els.testWebhookBtn.addEventListener('click', () =>
-          invokeAction('TestWebhook', buildPayload(), 'Test notification sent.')
-        );
+        els.testWebhookBtn.addEventListener('click', () => {
+          if (state.busy) return;
+          clearBanner();
+          clearBatchingFieldErrors();
+          if (!validateBatchingInputs()) return;
+          invokeAction('TestWebhook', buildPayload(), 'Test notification sent.');
+        });
 
         els.resetTemplatesBtn.addEventListener('click', () => {
           els.resetConfirmBox.classList.remove('hidden');
@@ -941,15 +2166,18 @@
           els.resetTemplatesBtn.focus();
         });
 
-        els.resetConfirmBtn.addEventListener('click', () => {
+        els.resetConfirmBtn.addEventListener('click', async () => {
           els.resetConfirmBox.classList.add('hidden');
-          invokeAction('ResetTemplates', {}, 'Notification templates reset to defaults.');
+          const completed = await invokeAction('ResetTemplates', {}, 'Notification templates reset to defaults.');
+          if (completed) await loadTemplates(true);
         });
       }
 
       inheritParentTheme();
       setupIframeAutoResize();
       renderEventToggles();
+      populateCardSelect();
+      renderTokenChips();
       wireEvents();
 
       state.apiKey = resolveStoredApiKey();
