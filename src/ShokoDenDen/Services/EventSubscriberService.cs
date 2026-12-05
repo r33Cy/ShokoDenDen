@@ -253,7 +253,8 @@ public sealed class EventSubscriberService : BackgroundService
                 _templateProvider.GetTemplates(),
                 _tokenMapBuilder.BuildForMappingFailed(args, config.ShokoWebUiBaseUrl),
                 config.InstanceName),
-            args => !args.IsSuccessful && !args.IsCancelled);
+            args => !args.IsSuccessful && !args.IsCancelled,
+            args => (DiscordEmbedFormatter.ResolveFileName(null, args.Video), args.Video?.Size ?? 0));
 
     private void OnVideoFileDetected(object? sender, VideoFileDetectedEventArgs e) =>
         TryEnqueue(

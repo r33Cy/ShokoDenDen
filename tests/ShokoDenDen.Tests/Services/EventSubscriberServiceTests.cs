@@ -1189,6 +1189,97 @@ public class EventSubscriberServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SearchCompleted_WhenFailedAndBatchingEnabled_BatchesIntoOneCompactCard()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (_, releaseProxy, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            foreach (var fileName in new[] { "Show - 01.mkv", "Show - 02.mkv", "Show - 03.mkv" })
+            {
+                var video = StubWith<IVideo>(new Dictionary<string, object?>
+                {
+                    [nameof(IVideo.EarliestKnownName)] = fileName,
+                });
+                releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                    video, isSuccessful: false, isCancelled: false));
+            }
+
+            Assert.Empty(httpHandler.Deliveries);
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var delivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("Manual Interaction Needed (3)", delivery.Title);
+            Assert.Equal("Show - 01.mkv\nShow - 02.mkv\nShow - 03.mkv", delivery.FilesFieldValue);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task SearchCompleted_WhenFailedBelowMinimumBatchSize_EmitsOriginalTemplatedCard()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (_, releaseProxy, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                Stub<IVideo>(), isSuccessful: false, isCancelled: false));
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            Assert.Equal(["Manual interaction needed"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task SearchCompleted_WhenSuccessfulOrCancelledAndBatchingEnabled_SendsNothing()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 1);
+        var (_, releaseProxy, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var video = Stub<IVideo>();
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                video, isSuccessful: true, isCancelled: false));
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                video, isSuccessful: false, isCancelled: true));
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await service.StopAsync(CancellationToken.None);
+
+            Assert.Empty(httpHandler.Deliveries);
+        }
+        finally
+        {
+            service.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task VideoFileDeleted_WhenBatchingEnabled_DebouncesIntoSummaryCard()
     {
         var fakeTime = new FakeTimeProvider();

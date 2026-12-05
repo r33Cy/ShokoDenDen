@@ -1002,6 +1002,10 @@ test('card selector shows each card in the editor and previews its title from th
   const { byId } = harness;
 
   assert.equal(byId.get('template-card-select').value, 'EpisodeMatched');
+  assert.deepEqual(
+    byId.get('template-card-select').children.map((option) => option.textContent),
+    ['Episode Matched', 'Episodes Batched', 'Manual Interaction Needed', 'Movie Matched', 'Series Added'],
+  );
   assert.equal(byId.get('template-title').value, '{embed.title}');
   assert.equal(byId.get('preview-title').textContent, "Frieren: Beyond Journey's End (2023)");
 

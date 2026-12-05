@@ -1716,7 +1716,9 @@
       // ---- Visual editor ----------------------------------------------------------------------------------------
 
       function populateCardSelect() {
-        for (const card of TEMPLATE_CARDS) {
+        // Alphabetical by label for scanning; TEMPLATE_CARDS keeps the templates.json order.
+        const cardsByLabel = [...TEMPLATE_CARDS].sort((a, b) => a.label.localeCompare(b.label));
+        for (const card of cardsByLabel) {
           const option = document.createElement('option');
           option.value = card.key;
           option.textContent = card.label;

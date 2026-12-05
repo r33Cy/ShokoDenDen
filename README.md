@@ -16,7 +16,7 @@ ShokoDenDen places incoming library events into a bounded `256`-item channel and
 
 Matched episodes, matched movies, batched episodes, newly added series, and failed matches (Manual Interaction Needed) each have their own layout in `templates.json`. Poster and backdrop artwork uses Shoko's remote HTTPS image URLs when available (so Discord mobile shows text notifications instead of "Sent an image") and falls back to `multipart/form-data` uploads for local-only artwork, falling back to plain JSON if an upload fails. When you edit card titles, descriptions, colours, artwork toggles, or `{token}` fields in `templates.json`, the plugin reloads them on the next notification with no restart needed.
 
-Batching is off by default. Turn it on and episodes matched for the same series within a short window are rolled into one summary card with the episode range, total size, release groups, and qualities, so a season import doesn't post one embed per file. Video file events (detected, hashed, relocated, deleted) are rolled up the same way, one card per event type listing the file names.
+Batching is off by default. Turn it on and episodes matched for the same series within a short window are rolled into one summary card with the episode range, total size, release groups, and qualities, so a season import doesn't post one embed per file. Video file events (detected, hashed, relocated, deleted) and failed matches are rolled up the same way, one card per event type listing the file names.
 
 You can configure the plugin inside Shoko Server Web UI, where the webhook URL stays masked and buttons let you send a test card or reset templates to defaults. A Templates tab lets you edit every card visually or as raw JSON and shows a live Discord preview as you type.
 
@@ -34,7 +34,7 @@ You can configure the plugin inside Shoko Server Web UI, where the webhook URL s
 | `VideoFileRelocated` | `IVideoService.VideoFileRelocated` | Disabled | Compact file embed |
 | `VideoFileDeleted` | `IVideoService.VideoFileDeleted` | Disabled | Compact file embed (Duplicate File Removed when another copy stays in the library) |
 
-With Episode Batching enabled (see Configuration below), matched episodes arrive as Episodes Batched cards and the four video file events arrive as summary cards such as "Video Files Hashed (5)". When Shoko deletes a file because another copy of it is already in the library (for example, with automatic duplicate removal on import), the card says Duplicate File Removed and names the copy that was kept. Those are batched apart from real deletes. Movies, release deletions, and series added or removed are never batched.
+With Episode Batching enabled (see Configuration below), matched episodes arrive as Episodes Batched cards and the four video file events and failed matches arrive as summary cards such as "Video Files Hashed (5)" or "Manual Interaction Needed (3)". A single failed match below Minimum Batch Size still uses your Manual Interaction Needed template; the summary card has a fixed layout. When Shoko deletes a file because another copy of it is already in the library (for example, with automatic duplicate removal on import), the card says Duplicate File Removed and names the copy that was kept. Those are batched apart from real deletes. Movies, release deletions, and series added or removed are never batched.
 
 ## 📸 Notification samples
 
