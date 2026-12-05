@@ -31,7 +31,8 @@ public sealed class EventSubscriberService : BackgroundService
     private readonly DiscordWebhookClient _discordWebhookClient;
     private readonly ILogger<EventSubscriberService> _logger;
     private readonly Channel<NotificationEnvelope> _channel;
-    private readonly NotificationBatcher _batcher;
+    private readonly NotificationBatcher<EpisodeBatchItem> _episodeBatcher;
+    private readonly NotificationBatcher<FileEventBatchItem> _fileBatcher;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="EventSubscriberService"/> class.
@@ -84,9 +85,17 @@ public sealed class EventSubscriberService : BackgroundService
                 SingleWriter = false,
             },
             OnNotificationDropped);
-        _batcher = new NotificationBatcher(
+        _episodeBatcher = new NotificationBatcher<EpisodeBatchItem>(
             envelope => _channel.Writer.TryWrite(envelope),
             FormatBatchedEnvelope,
+            timeProvider,
+            logger);
+        _fileBatcher = new NotificationBatcher<FileEventBatchItem>(
+            envelope => _channel.Writer.TryWrite(envelope),
+            items => DiscordEmbedFormatter.FormatVideoFilesBatched(
+                items[0].EventName,
+                items,
+                _configurationProvider.Load().InstanceName),
             timeProvider,
             logger);
     }
@@ -121,7 +130,7 @@ public sealed class EventSubscriberService : BackgroundService
         _videoReleaseService.ReleaseDeleted -= OnReleaseDeleted;
         _metadataService.SeriesRemoved -= OnSeriesRemoved;
 
-        var flushed = _batcher.FlushAll();
+        var flushed = _episodeBatcher.FlushAll() + _fileBatcher.FlushAll();
         _channel.Writer.TryComplete();
 
         if (flushed > 0 && ExecuteTask is not null)
@@ -133,7 +142,8 @@ public sealed class EventSubscriberService : BackgroundService
     /// <inheritdoc />
     public override void Dispose()
     {
-        _batcher.Dispose();
+        _episodeBatcher.Dispose();
+        _fileBatcher.Dispose();
         base.Dispose();
     }
 
@@ -206,7 +216,7 @@ public sealed class EventSubscriberService : BackgroundService
                     series.BackdropImage,
                     singleEnvelope);
 
-                _batcher.Add(item, batchSettings);
+                _episodeBatcher.Add(item, batchSettings);
                 return;
             }
 
@@ -250,7 +260,8 @@ public sealed class EventSubscriberService : BackgroundService
             nameof(IVideoService.VideoFileDetected),
             e,
             c => c.VideoFileDetected,
-            (args, config) => DiscordEmbedFormatter.FormatVideoFileDetected(args, config.InstanceName));
+            (args, config) => DiscordEmbedFormatter.FormatVideoFileDetected(args, config.InstanceName),
+            describeForBatch: args => (Path.GetFileName(args.RelativePath), 0L));
 
     private void OnVideoFileHashed(object? sender, VideoFileHashedEventArgs e) =>
         TryEnqueue(
@@ -258,21 +269,24 @@ public sealed class EventSubscriberService : BackgroundService
             e,
             c => c.VideoFileHashed,
             (args, config) => DiscordEmbedFormatter.FormatVideoFileHashed(args, config.InstanceName),
-            args => !args.SkipEvents && args.IsNewFile);
+            args => !args.SkipEvents && args.IsNewFile,
+            DescribeFileEvent);
 
     private void OnVideoFileRelocated(object? sender, VideoFileRelocatedEventArgs e) =>
         TryEnqueue(
             nameof(IVideoService.VideoFileRelocated),
             e,
             c => c.VideoFileRelocated,
-            (args, config) => DiscordEmbedFormatter.FormatVideoFileRelocated(args, config.InstanceName));
+            (args, config) => DiscordEmbedFormatter.FormatVideoFileRelocated(args, config.InstanceName),
+            describeForBatch: args => (Path.GetFileName(args.RelativePath), ResolveFileSize(args)));
 
     private void OnVideoFileDeleted(object? sender, VideoFileEventArgs e) =>
         TryEnqueue(
             nameof(IVideoService.VideoFileDeleted),
             e,
             c => c.VideoFileDeleted,
-            (args, config) => DiscordEmbedFormatter.FormatVideoFileDeleted(args, config.InstanceName));
+            (args, config) => DiscordEmbedFormatter.FormatVideoFileDeleted(args, config.InstanceName),
+            describeForBatch: DescribeFileEvent);
 
     private void OnSeriesAdded(object? sender, SeriesInfoUpdatedEventArgs e) =>
         TryEnqueue(
@@ -310,20 +324,35 @@ public sealed class EventSubscriberService : BackgroundService
         TArgs? e,
         Func<ShokoDenDenConfiguration.EnabledEventsConfiguration, bool> isEnabled,
         Func<TArgs, ShokoDenDenConfiguration, NotificationEnvelope> format,
-        Func<TArgs, bool>? shouldHandle = null) where TArgs : EventArgs
+        Func<TArgs, bool>? shouldHandle = null,
+        Func<TArgs, (string? FileName, long FileSizeBytes)>? describeForBatch = null) where TArgs : EventArgs
     {
         try
         {
             if (!TryLoadEnabledConfig(e, isEnabled, out var config, shouldHandle))
                 return;
 
-            _channel.Writer.TryWrite(format(e!, config));
+            var envelope = format(e!, config);
+            if (describeForBatch is not null && config.Batching is { Enabled: true } batchSettings)
+            {
+                var (fileName, fileSizeBytes) = describeForBatch(e!);
+                _fileBatcher.Add(new FileEventBatchItem(eventName, fileName, fileSizeBytes, envelope), batchSettings);
+                return;
+            }
+
+            _channel.Writer.TryWrite(envelope);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled error while handling {EventName} event.", eventName);
         }
     }
+
+    private static (string? FileName, long FileSizeBytes) DescribeFileEvent(VideoFileEventArgs e) =>
+        (DiscordEmbedFormatter.ResolveFileName(e.File, e.Video, e.RelativePath), ResolveFileSize(e));
+
+    private static long ResolveFileSize(VideoFileEventArgs e) =>
+        e.File?.Size > 0 ? e.File.Size : e.Video?.Size ?? 0;
 
     private bool TryLoadEnabledConfig<TArgs>(
         TArgs? e,

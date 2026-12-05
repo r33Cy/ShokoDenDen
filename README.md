@@ -16,7 +16,7 @@ ShokoDenDen places incoming library events into a bounded `256`-item channel and
 
 Matched episodes, matched movies, batched episodes, newly added series, and failed matches (Manual Interaction Needed) each have their own layout in `templates.json`. Poster and backdrop artwork uses Shoko's remote HTTPS image URLs when available (so Discord mobile shows text notifications instead of "Sent an image") and falls back to `multipart/form-data` uploads for local-only artwork, falling back to plain JSON if an upload fails. When you edit card titles, descriptions, colours, artwork toggles, or `{token}` fields in `templates.json`, the plugin reloads them on the next notification with no restart needed.
 
-Episode batching is off by default. Turn it on and episodes matched for the same series within a short window are rolled into one summary card with the episode range, total size, release groups, and qualities, so a season import doesn't post one embed per file.
+Batching is off by default. Turn it on and episodes matched for the same series within a short window are rolled into one summary card with the episode range, total size, release groups, and qualities, so a season import doesn't post one embed per file. Video file events (detected, hashed, relocated, deleted) are rolled up the same way, one card per event type listing the file names.
 
 You can configure the plugin inside Shoko Server Web UI, where the webhook URL stays masked and buttons let you send a test card or reset templates to defaults. A Templates tab lets you edit every card visually or as raw JSON and shows a live Discord preview as you type.
 
@@ -34,7 +34,7 @@ You can configure the plugin inside Shoko Server Web UI, where the webhook URL s
 | `VideoFileRelocated` | `IVideoService.VideoFileRelocated` | Disabled | Compact file embed |
 | `VideoFileDeleted` | `IVideoService.VideoFileDeleted` | Disabled | Compact file embed |
 
-Episodes Batched cards only appear when Episode Batching is enabled (see Configuration below). Movies are never batched.
+With Episode Batching enabled (see Configuration below), matched episodes arrive as Episodes Batched cards and the four video file events arrive as summary cards such as "Video Files Hashed (5)". Movies, release deletions, and series added or removed are never batched.
 
 ## 📸 Notification samples
 
@@ -117,11 +117,11 @@ Once ShokoDenDen is enabled in Plugin Management, open Settings in Shoko Server 
 - Shoko Web UI Base URL sets the optional base address of your Shoko Web UI (such as `https://shoko.example.com` or `http://10.0.0.32:8111/webui`) so embed titles link back to Shoko. Non-empty values must be valid HTTP or HTTPS URLs, and trailing `/webui` segments are handled without doubling.
 - Instance Name sets an optional author label at the top of embeds and defaults to `ShokoDenDen`.
 - Enabled Events toggles which Shoko Server events send notifications.
-- Episode Batching rolls matched episodes for the same series into one Episodes Batched card. It's off by default.
-  - Debounce Window (`5` to `300` seconds, default `15`) is how long to wait for another episode of the same series. Each new episode restarts the wait.
-  - Max Wait (`5` to `600` seconds, default `60`) is the longest a batch can stay open, counted from its first episode. It can't be shorter than the debounce window.
-  - Minimum Batch Size (`2` to `50`, default `2`): batches smaller than this are sent as normal Episode Matched cards.
-  - A batch is sent straight away once it reaches 50 episodes, and anything still waiting is sent when Shoko Server shuts down.
+- Episode Batching rolls matched episodes for the same series into one Episodes Batched card, and each type of video file event into one summary card. It's off by default.
+  - Debounce Window (`5` to `300` seconds, default `15`) is how long to wait for another episode of the same series, or another file event of the same type. Each new arrival restarts the wait.
+  - Max Wait (`5` to `600` seconds, default `60`) is the longest a batch can stay open, counted from its first item. It can't be shorter than the debounce window.
+  - Minimum Batch Size (`2` to `50`, default `2`): batches smaller than this are sent as the normal single cards.
+  - A batch is sent straight away once it reaches 50 items, and anything still waiting is sent when Shoko Server shuts down.
 - Test Webhook sends a sample Episode Matched card using your active `templates.json`, Instance Name, and Shoko Web UI Base URL.
 
 After saving your Discord Webhook URL, use Test Webhook to preview your `templates.json` layout in Discord without waiting for a library event.

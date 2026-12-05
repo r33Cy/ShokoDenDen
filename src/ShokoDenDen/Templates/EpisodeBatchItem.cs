@@ -1,3 +1,4 @@
+using System.Globalization;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Image;
 using ShokoDenDen.Discord;
@@ -25,4 +26,8 @@ public sealed record EpisodeBatchItem(
     IReadOnlyDictionary<string, string?> SeriesTokens,
     IImage? PosterImage,
     IImage? BackdropImage,
-    NotificationEnvelope SingleEnvelope);
+    NotificationEnvelope SingleEnvelope) : IBatchItem
+{
+    /// <inheritdoc />
+    public string BatchKey => SeriesId.ToString(CultureInfo.InvariantCulture);
+}

@@ -7,6 +7,7 @@ using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Events;
+using Shoko.Abstractions.Video.Services;
 using ShokoDenDen.Templates;
 
 namespace ShokoDenDen.Discord;
@@ -166,6 +167,84 @@ public static class DiscordEmbedFormatter
 
         return BuildEnvelope("Video File Deleted", ColorRed, instanceName, fields: fields);
     }
+
+    /// <summary>
+    /// Formats a debounced batch of video file events of one type as a compact summary card.
+    /// </summary>
+    /// <param name="eventName">Video service event name (for example <c>VideoFileHashed</c>).</param>
+    /// <param name="items">Batched file snapshots in arrival order.</param>
+    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <returns>Notification envelope with empty attachments.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="eventName"/> is not a video file event.</exception>
+    public static NotificationEnvelope FormatVideoFilesBatched(
+        string eventName,
+        IReadOnlyList<FileEventBatchItem> items,
+        string? instanceName = null)
+    {
+        ArgumentNullException.ThrowIfNull(eventName);
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Count == 0)
+            throw new ArgumentException("At least one batched file is required.", nameof(items));
+
+        var (title, color) = eventName switch
+        {
+            nameof(IVideoService.VideoFileDetected) => ("Video Files Detected", ColorBlue),
+            nameof(IVideoService.VideoFileHashed) => ("Video Files Hashed", ColorBlue),
+            nameof(IVideoService.VideoFileRelocated) => ("Video Files Relocated", ColorYellow),
+            nameof(IVideoService.VideoFileDeleted) => ("Video Files Deleted", ColorRed),
+            _ => throw new ArgumentOutOfRangeException(nameof(eventName), eventName, "Not a video file event."),
+        };
+
+        var fields = new List<DiscordEmbedField>();
+        var names = items
+            .Where(item => !string.IsNullOrWhiteSpace(item.FileName))
+            .Select(item => item.FileName!.Trim())
+            .ToList();
+        AddFieldIfNotEmpty(fields, "Files", JoinNamesWithinFieldLimit(names));
+
+        var totalSize = items.Where(item => item.FileSizeBytes > 0).Sum(item => item.FileSizeBytes);
+        if (totalSize > 0)
+            AddFieldIfNotEmpty(fields, "Total Size", TokenMapBuilder.FormatFileSize(totalSize), inline: true);
+
+        return BuildEnvelope(
+            $"{title} ({items.Count.ToString(CultureInfo.InvariantCulture)})",
+            color,
+            instanceName,
+            fields: fields);
+    }
+
+    private static string JoinNamesWithinFieldLimit(IReadOnlyList<string> names)
+    {
+        var joined = string.Join('\n', names);
+        if (joined.Length <= MaxFieldValueLength)
+            return joined;
+
+        var builder = new System.Text.StringBuilder();
+        var included = 0;
+        while (included < names.Count)
+        {
+            var remainingAfter = names.Count - included - 1;
+            var separatorLength = included == 0 ? 0 : 1;
+            var projectedLength = builder.Length + separatorLength + names[included].Length
+                + 1 + MoreLine(remainingAfter).Length;
+            if (projectedLength > MaxFieldValueLength)
+                break;
+
+            if (included > 0)
+                builder.Append('\n');
+
+            builder.Append(names[included]);
+            included++;
+        }
+
+        if (included > 0)
+            builder.Append('\n');
+
+        return builder.Append(MoreLine(names.Count - included)).ToString();
+    }
+
+    private static string MoreLine(int hiddenCount) =>
+        $"(+{hiddenCount.ToString(CultureInfo.InvariantCulture)} more)";
 
     /// <summary>
     /// Formats a <see cref="Shoko.Abstractions.Video.Services.IVideoReleaseService.ReleaseDeleted"/> event.
@@ -471,7 +550,7 @@ public static class DiscordEmbedFormatter
         });
     }
 
-    private static string? ResolveFileName(IVideoFile? file, IVideo? video, string? relativePath = null) =>
+    internal static string? ResolveFileName(IVideoFile? file, IVideo? video, string? relativePath = null) =>
         TokenMapBuilder.FirstNonEmpty(
             file?.FileName,
             video?.Files?.FirstOrDefault()?.FileName,

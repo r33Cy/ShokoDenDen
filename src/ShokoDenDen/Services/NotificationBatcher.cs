@@ -6,9 +6,10 @@ using ShokoDenDen.Templates;
 namespace ShokoDenDen.Services;
 
 /// <summary>
-/// Per-series debounced episode batcher backed by <see cref="TimeProvider"/> for deterministic scheduling.
+/// Per-key debounced notification batcher backed by <see cref="TimeProvider"/> for deterministic scheduling.
 /// </summary>
-public sealed class NotificationBatcher : IDisposable
+public sealed class NotificationBatcher<TItem> : IDisposable
+    where TItem : IBatchItem
 {
     /// <summary>
     /// Hard safety ceiling on items accumulated in a single batch before forcing an immediate flush.
@@ -16,16 +17,16 @@ public sealed class NotificationBatcher : IDisposable
     public const int MaxBatchSize = 50;
 
     private readonly object _sync = new();
-    private readonly Dictionary<int, SeriesBatch> _batches = [];
+    private readonly Dictionary<string, Batch> _batches = new(StringComparer.Ordinal);
     private readonly Action<NotificationEnvelope> _emit;
-    private readonly Func<IReadOnlyList<EpisodeBatchItem>, NotificationEnvelope> _formatBatch;
+    private readonly Func<IReadOnlyList<TItem>, NotificationEnvelope> _formatBatch;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger? _logger;
     private int _inFlightEmits;
     private bool _disposed;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="NotificationBatcher"/> class.
+    /// Initializes a new instance of the <see cref="NotificationBatcher{TItem}"/> class.
     /// </summary>
     /// <param name="emit">Callback invoked outside locks to emit each resulting <see cref="NotificationEnvelope"/>.</param>
     /// <param name="formatBatch">Formatter invoked when a batch reaches <c>MinimumBatchSize</c>.</param>
@@ -33,7 +34,7 @@ public sealed class NotificationBatcher : IDisposable
     /// <param name="logger">Optional logger.</param>
     public NotificationBatcher(
         Action<NotificationEnvelope> emit,
-        Func<IReadOnlyList<EpisodeBatchItem>, NotificationEnvelope> formatBatch,
+        Func<IReadOnlyList<TItem>, NotificationEnvelope> formatBatch,
         TimeProvider? timeProvider = null,
         ILogger? logger = null)
     {
@@ -47,11 +48,11 @@ public sealed class NotificationBatcher : IDisposable
     }
 
     /// <summary>
-    /// Enqueues an episode snapshot into the series batch, resetting the debounce deadline up to <c>MaxWaitSeconds</c>.
+    /// Enqueues an item into the batch for its <see cref="IBatchItem.BatchKey"/>, resetting the debounce deadline up to <c>MaxWaitSeconds</c>.
     /// </summary>
-    /// <param name="item">Episode snapshot to batch.</param>
+    /// <param name="item">Item to batch.</param>
     /// <param name="settings">Active batching configuration.</param>
-    public void Add(EpisodeBatchItem item, ShokoDenDenConfiguration.BatchingConfiguration settings)
+    public void Add(TItem item, ShokoDenDenConfiguration.BatchingConfiguration settings)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(settings);
@@ -60,7 +61,7 @@ public sealed class NotificationBatcher : IDisposable
         var maxWaitSeconds = Math.Clamp(Math.Max(settings.MaxWaitSeconds, windowSeconds), 5, 600);
         var minimumBatchSize = Math.Clamp(settings.MinimumBatchSize, 2, MaxBatchSize);
 
-        SeriesBatch? batchToFlush = null;
+        Batch? batchToFlush = null;
 
         lock (_sync)
         {
@@ -68,10 +69,10 @@ public sealed class NotificationBatcher : IDisposable
                 return;
 
             var now = _timeProvider.GetUtcNow();
-            if (!_batches.TryGetValue(item.SeriesId, out var batch))
+            if (!_batches.TryGetValue(item.BatchKey, out var batch))
             {
-                batch = new SeriesBatch(item.SeriesId, now + TimeSpan.FromSeconds(maxWaitSeconds));
-                _batches[item.SeriesId] = batch;
+                batch = new Batch(item.BatchKey, now + TimeSpan.FromSeconds(maxWaitSeconds));
+                _batches[item.BatchKey] = batch;
             }
 
             batch.Items.Add(item);
@@ -79,7 +80,7 @@ public sealed class NotificationBatcher : IDisposable
 
             if (batch.Items.Count >= MaxBatchSize)
             {
-                _batches.Remove(item.SeriesId);
+                _batches.Remove(item.BatchKey);
                 batch.DisposeTimer();
                 _inFlightEmits++;
                 batchToFlush = batch;
@@ -94,7 +95,7 @@ public sealed class NotificationBatcher : IDisposable
                 var delay = batch.NextDeadline - now;
                 if (delay <= TimeSpan.Zero)
                 {
-                    _batches.Remove(item.SeriesId);
+                    _batches.Remove(item.BatchKey);
                     batch.DisposeTimer();
                     _inFlightEmits++;
                     batchToFlush = batch;
@@ -115,12 +116,12 @@ public sealed class NotificationBatcher : IDisposable
     }
 
     /// <summary>
-    /// Flushes all currently buffered series batches immediately and waits for any in-flight timer flushes to finish.
+    /// Flushes all currently buffered batches immediately and waits for any in-flight timer flushes to finish.
     /// </summary>
-    /// <returns>Number of series batches flushed or drained.</returns>
+    /// <returns>Number of batches flushed or drained.</returns>
     public int FlushAll()
     {
-        List<SeriesBatch> pending;
+        List<Batch> pending;
         int inFlightAtEntry;
 
         lock (_sync)
@@ -171,13 +172,13 @@ public sealed class NotificationBatcher : IDisposable
 
     private void OnTimerFired(object? state)
     {
-        if (state is not SeriesBatch batch)
+        if (state is not Batch batch)
             return;
 
         lock (_sync)
         {
             if (_disposed
-                || !_batches.TryGetValue(batch.SeriesId, out var current)
+                || !_batches.TryGetValue(batch.Key, out var current)
                 || !ReferenceEquals(current, batch))
             {
                 return;
@@ -190,7 +191,7 @@ public sealed class NotificationBatcher : IDisposable
                 return;
             }
 
-            _batches.Remove(batch.SeriesId);
+            _batches.Remove(batch.Key);
             batch.DisposeTimer();
             _inFlightEmits++;
         }
@@ -198,7 +199,7 @@ public sealed class NotificationBatcher : IDisposable
         EmitBatch(batch);
     }
 
-    private void EmitBatch(SeriesBatch batch)
+    private void EmitBatch(Batch batch)
     {
         try
         {
@@ -214,7 +215,7 @@ public sealed class NotificationBatcher : IDisposable
         }
         catch (Exception ex)
         {
-            _logger?.LogError(ex, "Unhandled error while flushing episode batch for series {SeriesId}.", batch.SeriesId);
+            _logger?.LogError(ex, "Unhandled error while flushing notification batch for key {BatchKey}.", batch.Key);
         }
         finally
         {
@@ -227,13 +228,13 @@ public sealed class NotificationBatcher : IDisposable
         }
     }
 
-    private sealed class SeriesBatch(int seriesId, DateTimeOffset maxWaitDeadline)
+    private sealed class Batch(string key, DateTimeOffset maxWaitDeadline)
     {
-        public int SeriesId { get; } = seriesId;
+        public string Key { get; } = key;
         public DateTimeOffset MaxWaitDeadline { get; } = maxWaitDeadline;
         public DateTimeOffset NextDeadline { get; set; }
         public int MinimumBatchSize { get; set; } = 2;
-        public List<EpisodeBatchItem> Items { get; } = [];
+        public List<TItem> Items { get; } = [];
         public ITimer? Timer { get; set; }
 
         public void DisposeTimer()

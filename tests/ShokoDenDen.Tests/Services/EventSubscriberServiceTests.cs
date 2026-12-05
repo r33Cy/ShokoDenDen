@@ -989,6 +989,261 @@ public class EventSubscriberServiceTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task VideoFileHashed_WhenBatchingEnabled_DebouncesBurstIntoOneSummaryCard()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (videoProxy, _, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            RaiseHashed(videoProxy, 3);
+
+            Assert.Empty(httpHandler.Deliveries);
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            Assert.Equal(["Video Files Hashed (3)"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task VideoFileEvents_WhenBatchingEnabled_BatchEachEventTypeSeparately()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (videoProxy, _, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            RaiseHashed(videoProxy, 2);
+            var folder = Stub<IManagedFolder>();
+            for (var i = 0; i < 2; i++)
+            {
+                videoProxy.Raise(nameof(IVideoService.VideoFileRelocated), new VideoFileRelocatedEventArgs(
+                    "new/test.mkv", folder, "old/test.mkv", folder, Stub<IVideoFile>(), Stub<IVideo>(), [], [], []));
+            }
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(2);
+
+            Assert.Equal(
+                ["Video Files Hashed (2)", "Video Files Relocated (2)"],
+                httpHandler.DeliveredLabels.OrderBy(label => label, StringComparer.Ordinal));
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task VideoFileHashed_WhenBatchBelowMinimumSize_EmitsOriginalSingleCard()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (videoProxy, _, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            RaiseHashed(videoProxy, 1);
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            Assert.Equal(["Video File Hashed"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task VideoFileHashed_WhenBatchingDisabled_DeliversEachCardImmediately()
+    {
+        var config = AllEventsEnabledConfig();
+        config.Batching.Enabled = false;
+        var (videoProxy, _, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: new FakeTimeProvider());
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            RaiseHashed(videoProxy, 3);
+
+            await httpHandler.WaitForRequestCountAsync(3);
+            Assert.Equal(["Video File Hashed", "Video File Hashed", "Video File Hashed"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task StopAsync_WhenFileBatchPending_FlushesSummaryCardBeforeShutdown()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (videoProxy, _, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            RaiseHashed(videoProxy, 2);
+            Assert.Empty(httpHandler.Deliveries);
+
+            await service.StopAsync(CancellationToken.None);
+
+            Assert.Equal(["Video Files Hashed (2)"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task VideoFileRelocated_WhenBatchingEnabled_SummaryListsNewFileNames()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (videoProxy, _, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var folder = Stub<IManagedFolder>();
+            foreach (var fileName in new[] { "Show - 01.mkv", "Show - 02.mkv" })
+            {
+                videoProxy.Raise(nameof(IVideoService.VideoFileRelocated), new VideoFileRelocatedEventArgs(
+                    Path.Combine("Show", fileName), folder, Path.Combine("Old", fileName), folder,
+                    Stub<IVideoFile>(), Stub<IVideo>(), [], [], []));
+            }
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var delivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("Video Files Relocated (2)", delivery.Title);
+            Assert.Equal("Show - 01.mkv\nShow - 02.mkv", delivery.FilesFieldValue);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task VideoFileDetected_WhenBatchingEnabled_SummaryListsFileNames()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (videoProxy, _, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var folder = Stub<IManagedFolder>();
+            foreach (var fileName in new[] { "Show - 01.mkv", "Show - 02.mkv" })
+            {
+                var relativePath = Path.Combine("Show", fileName);
+                videoProxy.Raise(nameof(IVideoService.VideoFileDetected), new VideoFileDetectedEventArgs(
+                    relativePath,
+                    new FileSystemEntry(Stub<IFileSystem>(), "/media/" + relativePath, isDirectory: false),
+                    folder));
+            }
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var delivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("Video Files Detected (2)", delivery.Title);
+            Assert.Equal("Show - 01.mkv\nShow - 02.mkv", delivery.FilesFieldValue);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task VideoFileDeleted_WhenBatchingEnabled_DebouncesIntoSummaryCard()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (videoProxy, _, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var folder = Stub<IManagedFolder>();
+            foreach (var fileName in new[] { "Show - 01.mkv", "Show - 02.mkv" })
+            {
+                var file = StubWith<IVideoFile>(new Dictionary<string, object?>
+                {
+                    [nameof(IVideoFile.FileName)] = fileName,
+                });
+                videoProxy.Raise(nameof(IVideoService.VideoFileDeleted), new VideoFileEventArgs(
+                    Path.Combine("Show", fileName), folder, file, Stub<IVideo>()));
+            }
+
+            Assert.Empty(httpHandler.Deliveries);
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var delivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("Video Files Deleted (2)", delivery.Title);
+            Assert.Equal("Show - 01.mkv\nShow - 02.mkv", delivery.FilesFieldValue);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    private static ShokoDenDenConfiguration.BatchingConfiguration FileBatching(int minimumBatchSize) => new()
+    {
+        Enabled = true,
+        WindowSeconds = 15,
+        MaxWaitSeconds = 60,
+        MinimumBatchSize = minimumBatchSize,
+    };
+
+    private static void RaiseHashed(EventRaisingProxy<IVideoService> videoProxy, int count)
+    {
+        var folder = Stub<IManagedFolder>();
+        for (var i = 0; i < count; i++)
+        {
+            videoProxy.Raise(nameof(IVideoService.VideoFileHashed), CreateHashedArgs(
+                folder, Stub<IVideoFile>(), Stub<IVideo>(), skipEvents: false, isNewFile: true));
+        }
+    }
+
     private static ShokoDenDenConfiguration AllEventsEnabledConfig() => new()
     {
         DiscordWebhookUrl = ValidWebhookUrl,
@@ -1140,7 +1395,8 @@ public class EventSubscriberServiceTests : IDisposable
         string? AuthorName,
         string? ThumbnailUrl,
         string? ImageUrl,
-        IReadOnlyList<string> AttachmentFileNames);
+        IReadOnlyList<string> AttachmentFileNames,
+        string? FilesFieldValue);
 
     private sealed class RecordingHttpMessageHandler : HttpMessageHandler
     {
@@ -1227,6 +1483,16 @@ public class EventSubscriberServiceTests : IDisposable
                         ? imgUrlProp.GetString()
                         : null;
 
+                    string? filesFieldValue = null;
+                    if (embed.TryGetProperty("fields", out var fieldsProp))
+                    {
+                        foreach (var field in fieldsProp.EnumerateArray())
+                        {
+                            if (field.GetProperty("name").GetString() == "Files")
+                                filesFieldValue = field.GetProperty("value").GetString();
+                        }
+                    }
+
                     _deliveries.Enqueue(new RecordedDelivery(
                         title,
                         description,
@@ -1234,7 +1500,8 @@ public class EventSubscriberServiceTests : IDisposable
                         authorName,
                         thumbnailUrl,
                         imageUrl,
-                        attachmentFileNames));
+                        attachmentFileNames,
+                        filesFieldValue));
                     _deliveredSignal.Release();
                 }
             }

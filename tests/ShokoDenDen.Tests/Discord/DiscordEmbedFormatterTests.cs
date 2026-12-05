@@ -13,6 +13,7 @@ using Shoko.Abstractions.Video.Events;
 using Shoko.Abstractions.Video.Hashing;
 using Shoko.Abstractions.Video.Release;
 using ShokoDenDen.Discord;
+using ShokoDenDen.Services;
 using ShokoDenDen.Templates;
 
 namespace ShokoDenDen.Tests.Discord;
@@ -785,6 +786,90 @@ public class DiscordEmbedFormatterTests
             CompletedAt = DateTime.UtcNow,
             IsCancelled = false,
         };
+
+    [Theory]
+    [InlineData("VideoFileDetected", "Video Files Detected (3)", 0x5865F2)]
+    [InlineData("VideoFileHashed", "Video Files Hashed (3)", 0x5865F2)]
+    [InlineData("VideoFileRelocated", "Video Files Relocated (3)", 0xFEE75C)]
+    [InlineData("VideoFileDeleted", "Video Files Deleted (3)", 0xED4245)]
+    public void FormatVideoFilesBatched_UsesPluralTitleCountAndSingleCardColour(string eventName, string expectedTitle, int expectedColour)
+    {
+        var items = CreateFileItems(eventName, 3);
+
+        var envelope = DiscordEmbedFormatter.FormatVideoFilesBatched(eventName, items, "Custom Node");
+
+        Assert.Empty(envelope.Attachments);
+        var embed = Assert.Single(envelope.Payload.Embeds!);
+        Assert.Equal(expectedTitle, embed.Title);
+        Assert.Equal(expectedColour, embed.Color);
+        Assert.Equal("Custom Node", embed.Author?.Name);
+        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
+    }
+
+    [Fact]
+    public void FormatVideoFilesBatched_ListsFileNamesInArrivalOrderAndSumsSizes()
+    {
+        var items = new[]
+        {
+            new FileEventBatchItem("VideoFileHashed", "b.mkv", 1_048_576L, SingleEnvelopeStub),
+            new FileEventBatchItem("VideoFileHashed", "  ", 0L, SingleEnvelopeStub),
+            new FileEventBatchItem("VideoFileHashed", "a.mkv", 1_048_576L, SingleEnvelopeStub),
+        };
+
+        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", items).Payload.Embeds!);
+
+        AssertField(embed, "Files", "b.mkv\na.mkv", expectedInline: false);
+        AssertField(embed, "Total Size", TokenMapBuilder.FormatFileSize(2_097_152L), expectedInline: true);
+    }
+
+    [Fact]
+    public void FormatVideoFilesBatched_WhenAllSizesAreZero_OmitsTotalSize()
+    {
+        var embed = Assert.Single(DiscordEmbedFormatter
+            .FormatVideoFilesBatched("VideoFileDetected", CreateFileItems("VideoFileDetected", 2))
+            .Payload.Embeds!);
+
+        Assert.DoesNotContain(embed.Fields!, f => f.Name == "Total Size");
+    }
+
+    [Fact]
+    public void FormatVideoFilesBatched_WhenNamesExceedFieldLimit_TruncatesWithMoreLine()
+    {
+        var items = CreateFileItems("VideoFileHashed", 100, nameLength: 40);
+
+        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", items).Payload.Embeds!);
+
+        var value = Assert.Single(embed.Fields!, f => f.Name == "Files").Value;
+        Assert.True(value.Length <= 1024, $"Files field was {value.Length} characters.");
+        var lines = value.Split('\n');
+        var shown = lines.Length - 1;
+        Assert.InRange(shown, 1, 99);
+        Assert.Equal($"(+{100 - shown} more)", lines[^1]);
+        Assert.Equal(items[0].FileName, lines[0]);
+    }
+
+    [Fact]
+    public void FormatVideoFilesBatched_WhenEventNameUnknown_Throws() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DiscordEmbedFormatter.FormatVideoFilesBatched("SeriesAdded", CreateFileItems("SeriesAdded", 2)));
+
+    [Fact]
+    public void FormatVideoFilesBatched_WhenItemsNullOrEmpty_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", null!));
+        Assert.Throws<ArgumentException>(() => DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", []));
+    }
+
+    private static NotificationEnvelope SingleEnvelopeStub { get; } = new(new DiscordWebhookPayload());
+
+    private static List<FileEventBatchItem> CreateFileItems(string eventName, int count, int nameLength = 8) =>
+        Enumerable.Range(1, count)
+            .Select(i => new FileEventBatchItem(
+                eventName,
+                $"{i:D3}".PadRight(nameLength, 'x') + ".mkv",
+                0L,
+                SingleEnvelopeStub))
+            .ToList();
 
     private static void AssertField(DiscordEmbed embed, string name, string expectedValue, bool? expectedInline = null)
     {

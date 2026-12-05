@@ -11,8 +11,9 @@ Full-season imports raise one `IVideoReleaseService.ReleaseSaved` event per epis
 
 1. **Opt-in, per-series episode batching that never blocks Shoko's event threads**:
    - Add `ShokoDenDenConfiguration.Batching` (`BatchingConfiguration`) with `Enabled = false` by default, so upgrades from `v1.0.0` see no new notification delay.
-   - When enabled, `EventSubscriberService` builds a lightweight `EpisodeBatchItem` snapshot (including the pre-formatted single `EpisodeMatched` envelope) for each non-movie `ReleaseSaved` event with a Shoko series ID and hands it synchronously to `NotificationBatcher`. Movies, events without a series, and all other event types bypass batching and are enqueued immediately.
-   - `NotificationBatcher` keys batches by series ID and flushes on whichever comes first: the sliding debounce deadline (`now + WindowSeconds`, reset per episode), the fixed max-wait deadline (`first episode + MaxWaitSeconds`), or the hard `50`-item cap (immediate flush; later episodes start a new batch). Flushing only writes to the existing bounded `Channel<NotificationEnvelope>`, so HTTP I/O stays on the background drain loop.
+   - When enabled, `EventSubscriberService` builds a lightweight `EpisodeBatchItem` snapshot (including the pre-formatted single `EpisodeMatched` envelope) for each non-movie `ReleaseSaved` event with a Shoko series ID and hands it synchronously to `NotificationBatcher`. Movies and episodes without a series are enqueued immediately.
+   - The four video file events (`VideoFileDetected`, `VideoFileHashed`, `VideoFileRelocated`, `VideoFileDeleted`) are batched through a second `NotificationBatcher` instance keyed by event name, because Detected and Hashed fire before matching and have no series to group by. They flush to compact `Video Files <Action> (<count>)` cards listing file names. `ReleaseDeleted`, `SeriesAdded`, `SeriesRemoved`, and `MappingFailed` bypass batching.
+   - `NotificationBatcher` keys episode batches by series ID and flushes on whichever comes first: the sliding debounce deadline (`now + WindowSeconds`, reset per episode), the fixed max-wait deadline (`first episode + MaxWaitSeconds`), or the hard `50`-item cap (immediate flush; later episodes start a new batch). Flushing only writes to the existing bounded `Channel<NotificationEnvelope>`, so HTTP I/O stays on the background drain loop.
    - Batches smaller than `MinimumBatchSize` emit each episode's original envelope unchanged; larger batches emit a single `EpisodesBatched` card rendered from a fifth `NotificationTemplate` with `{batch.*}` tokens.
    - All scheduling goes through an injected `TimeProvider` (`TimeProvider.System` in production) so tests drive debounce, max-wait, and cap behaviour deterministically with a fake clock instead of `Task.Delay`.
    - `EventSubscriberService.StopAsync` calls `NotificationBatcher.FlushAll()` before completing the channel, so buffered episodes are delivered rather than dropped on shutdown or plugin reload.
@@ -24,7 +25,7 @@ Full-season imports raise one `IVideoReleaseService.ReleaseSaved` event per epis
 
 ## Consequences
 
-- Batched imports produce one summary card per series instead of one embed per file, at the cost of up to `MaxWaitSeconds` of delay when batching is enabled. Users who leave it disabled see `v1.0.0` behaviour.
+- Batched imports produce one summary card per series (and one per file event type) instead of one embed per file, at the cost of up to `MaxWaitSeconds` of delay when batching is enabled. Users who leave it disabled see `v1.0.0` behaviour.
 - Buffered episodes live in memory only; a process crash (as opposed to a graceful stop) loses any batch that has not yet flushed.
 - ADR-0004's "zero custom REST endpoints" rule is relaxed for template data only. Settings persistence, secret masking, and custom actions still go through Shoko's configuration API.
 - The Templates endpoints rely on Shoko Server running `UseAuthentication()` and `UseAuthorization()` before plugin application registration; a change to that pipeline order in Shoko would need re-verification.

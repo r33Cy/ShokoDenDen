@@ -14,7 +14,7 @@ public class NotificationBatcherTests
         var timeProvider = new FakeTimeProvider();
         var emitted = new List<NotificationEnvelope>();
         var batchFormatCalls = 0;
-        using var batcher = new NotificationBatcher(
+        using var batcher = new NotificationBatcher<EpisodeBatchItem>(
             emitted.Add,
             items =>
             {
@@ -48,7 +48,7 @@ public class NotificationBatcherTests
         var timeProvider = new FakeTimeProvider();
         var emitted = new List<NotificationEnvelope>();
         IReadOnlyList<EpisodeBatchItem>? formattedItems = null;
-        using var batcher = new NotificationBatcher(
+        using var batcher = new NotificationBatcher<EpisodeBatchItem>(
             emitted.Add,
             items =>
             {
@@ -89,7 +89,7 @@ public class NotificationBatcherTests
     {
         var timeProvider = new FakeTimeProvider();
         var emitted = new List<NotificationEnvelope>();
-        using var batcher = new NotificationBatcher(
+        using var batcher = new NotificationBatcher<EpisodeBatchItem>(
             emitted.Add,
             items => CreateEnvelope($"Series {items[0].SeriesId}: {items.Count}"),
             timeProvider);
@@ -123,7 +123,7 @@ public class NotificationBatcherTests
     {
         var timeProvider = new FakeTimeProvider();
         var emitted = new List<NotificationEnvelope>();
-        using var batcher = new NotificationBatcher(
+        using var batcher = new NotificationBatcher<EpisodeBatchItem>(
             emitted.Add,
             items => CreateEnvelope($"Batched {items.Count}"),
             timeProvider);
@@ -157,7 +157,7 @@ public class NotificationBatcherTests
     {
         var timeProvider = new FakeTimeProvider();
         var emitted = new List<NotificationEnvelope>();
-        using var batcher = new NotificationBatcher(
+        using var batcher = new NotificationBatcher<EpisodeBatchItem>(
             emitted.Add,
             items => CreateEnvelope($"Batched {items.Count}"),
             timeProvider);
@@ -170,7 +170,7 @@ public class NotificationBatcherTests
             MinimumBatchSize = 2,
         };
 
-        for (var i = 1; i <= NotificationBatcher.MaxBatchSize; i++)
+        for (var i = 1; i <= NotificationBatcher<EpisodeBatchItem>.MaxBatchSize; i++)
             batcher.Add(CreateItem(seriesId: 50, episodeNumber: i), settings);
 
         var firstBatch = Assert.Single(emitted);
@@ -190,7 +190,7 @@ public class NotificationBatcherTests
     {
         var timeProvider = new FakeTimeProvider();
         var emitted = new List<NotificationEnvelope>();
-        using var batcher = new NotificationBatcher(
+        using var batcher = new NotificationBatcher<EpisodeBatchItem>(
             emitted.Add,
             items => CreateEnvelope($"Batched {items[0].SeriesId}: {items.Count}"),
             timeProvider);
@@ -225,7 +225,7 @@ public class NotificationBatcherTests
     {
         var timeProvider = new FakeTimeProvider();
         var emitted = new List<NotificationEnvelope>();
-        var batcher = new NotificationBatcher(
+        var batcher = new NotificationBatcher<EpisodeBatchItem>(
             emitted.Add,
             items => CreateEnvelope($"Batched {items.Count}"),
             timeProvider);
@@ -255,7 +255,7 @@ public class NotificationBatcherTests
         using var formatEntered = new ManualResetEventSlim(false);
         using var allowFormatFinish = new ManualResetEventSlim(false);
 
-        using var batcher = new NotificationBatcher(
+        using var batcher = new NotificationBatcher<EpisodeBatchItem>(
             emitted.Add,
             items =>
             {
