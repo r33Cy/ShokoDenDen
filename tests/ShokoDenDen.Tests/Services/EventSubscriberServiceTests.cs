@@ -56,10 +56,10 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = video,
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
             releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
-                video, isSuccessful: false, isCancelled: false));
+                video, isSuccessful: false, isCancelled: false, isSaved: true));
             videoProxy.Raise(nameof(IVideoService.VideoFileDetected), new VideoFileDetectedEventArgs(
                 "test.mkv", new FileSystemEntry(Stub<IFileSystem>(), "/media/test.mkv", isDirectory: false), folder));
             videoProxy.Raise(nameof(IVideoService.VideoFileHashed), CreateHashedArgs(
@@ -122,7 +122,7 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = video,
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
 
             await httpHandler.WaitForRequestCountAsync(1);
@@ -164,7 +164,7 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = video,
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
 
             await httpHandler.WaitForRequestCountAsync(1);
@@ -179,7 +179,7 @@ public class EventSubscriberServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SearchCompleted_WhenSuccessfulOrCancelled_IsIgnored()
+    public async Task SearchCompleted_WhenSuccessfulCancelledOrUnsavedPreview_IsIgnored()
     {
         var (_, releaseProxy, _, httpHandler, _, _, service) =
             CreateHarness(() => AllEventsEnabledConfig());
@@ -193,11 +193,14 @@ public class EventSubscriberServiceTests : IDisposable
                 video, isSuccessful: true, isCancelled: false));
             releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
                 video, isSuccessful: false, isCancelled: true));
+            // The Web UI's link-tool preview finding nothing.
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                video, isSuccessful: false, isCancelled: false, isSaved: false));
 
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = video,
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
 
             await httpHandler.WaitForRequestCountAsync(1);
@@ -226,7 +229,7 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = Stub<IVideo>(),
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
 
             await httpHandler.WaitForRequestCountAsync(1);
@@ -255,7 +258,7 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseDeleted), new VideoReleaseDeletedEventArgs
             {
                 Video = Stub<IVideo>(),
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
                 NewReleaseInfo = null,
             });
             metadataProxy.Raise(nameof(IMetadataService.SeriesRemoved), new SeriesInfoUpdatedEventArgs(
@@ -265,7 +268,7 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = Stub<IVideo>(),
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
 
             await httpHandler.WaitForRequestCountAsync(1);
@@ -313,7 +316,7 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = Stub<IVideo>(),
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
 
             await httpHandler.WaitForRequestCountAsync(3);
@@ -348,7 +351,7 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = Stub<IVideo>(),
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
 
             await httpHandler.WaitForRequestCountAsync(2);
@@ -362,7 +365,7 @@ public class EventSubscriberServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Enqueue_WhenChannelIsFull_LogsDropWarning()
+    public async Task Enqueue_WhenChannelIsFull_LogsOneDropWarningThenTheTotalOnceDrained()
     {
         var (_, releaseProxy, _, httpHandler, logger, _, service) =
             CreateHarness(() => AllEventsEnabledConfig());
@@ -377,24 +380,152 @@ public class EventSubscriberServiceTests : IDisposable
             var args = new VideoReleaseSavedEventArgs
             {
                 Video = Stub<IVideo>(),
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             };
 
             // Item #1 starts draining and pauses inside the HTTP handler, holding the worker while the 256-slot channel fills.
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
             Assert.True(workerEnteredGate.Wait(TimeSpan.FromSeconds(5)));
 
-            for (var i = 0; i < 257; i++)
+            // 256 fill the channel; the last 4 are dropped.
+            for (var i = 0; i < 260; i++)
                 releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
 
-            Assert.Contains(logger.Entries, e =>
+            Assert.Single(logger.Entries, e =>
                 e.Level == LogLevel.Warning &&
-                e.Message.Contains("Notification channel is full", StringComparison.Ordinal));
+                e.Message.Contains("Notification queue is full", StringComparison.Ordinal));
+
+            pauseGate.Set();
+            await httpHandler.WaitForRequestCountAsync(257);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (!logger.Entries.Any(e => e.Message == "Dropped 4 notifications while the queue was full."))
+                await Task.Delay(10, timeout.Token);
+
+            Assert.Single(logger.Entries, e => e.Message.StartsWith("Dropped ", StringComparison.Ordinal));
         }
         finally
         {
             pauseGate.Set();
             await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ReleaseSaved_OnlyManualLinksSendEpisodeMatched()
+    {
+        var (_, releaseProxy, _, httpHandler, _, _, service) = CreateHarness(() => AllEventsEnabledConfig());
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = Stub<IVideo>(),
+                ReleaseInfo = ReleaseFrom("AniDB"),
+            });
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = Stub<IVideo>(),
+                ReleaseInfo = ManualRelease(),
+            });
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = Stub<IVideo>(),
+                ReleaseInfo = ReleaseFrom("AniDB+User"),
+            });
+            // Barrier: a provider match wrongly enqueued above would arrive before this.
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                Stub<IVideo>(), isSuccessful: false, isCancelled: false, isSaved: true));
+
+            await httpHandler.WaitForRequestCountAsync(3);
+            Assert.Equal(["Episode Matched", "Episode Matched", "Manual interaction needed"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task SearchCompleted_WhenSavedSendsEpisodeMatched_AndWhenAutoDeletedSendsNothing()
+    {
+        var (_, releaseProxy, _, httpHandler, _, _, service) = CreateHarness(() => AllEventsEnabledConfig());
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                Stub<IVideo>(), isSuccessful: true, isCancelled: true, isSaved: false));
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                Stub<IVideo>(), isSuccessful: true, isCancelled: false, isSaved: true));
+
+            await httpHandler.WaitForRequestCountAsync(1);
+            Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Matched_WhenVideoWasImportedLongAgo_SendsNothingOnEitherPath()
+    {
+        var clock = new FakeTimeProvider();
+        var (_, releaseProxy, _, httpHandler, _, _, service) =
+            CreateHarness(() => AllEventsEnabledConfig(), timeProvider: clock);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var oldVideo = VideoImportedAt(clock.GetUtcNow().UtcDateTime.AddDays(-30));
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = oldVideo,
+                ReleaseInfo = ManualRelease(),
+            });
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                oldVideo, isSuccessful: true, isCancelled: false, isSaved: true));
+            // Barrier: a fresh import, so anything wrongly enqueued above would be delivered first.
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = VideoImportedAt(clock.GetUtcNow().UtcDateTime.AddMinutes(-1)),
+                ReleaseInfo = ManualRelease(),
+            });
+
+            await httpHandler.WaitForRequestCountAsync(1);
+            Assert.Single(httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task StopAsync_WhenBatchingDisabled_DeliversCardsStillQueued()
+    {
+        var (_, releaseProxy, _, httpHandler, _, _, service) = CreateHarness(() => AllEventsEnabledConfig());
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = Stub<IVideo>(),
+                ReleaseInfo = ManualRelease(),
+            });
+
+            await service.StopAsync(CancellationToken.None);
+
+            Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
             service.Dispose();
         }
     }
@@ -434,7 +565,7 @@ public class EventSubscriberServiceTests : IDisposable
             var args = new VideoReleaseSavedEventArgs
             {
                 Video = Stub<IVideo>(),
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             };
 
             // Filling past 256 while unconfigured must neither enqueue (no drop warning) nor send HTTP requests.
@@ -444,7 +575,7 @@ public class EventSubscriberServiceTests : IDisposable
             Assert.Empty(httpHandler.DeliveredLabels);
             Assert.DoesNotContain(logger.Entries, e =>
                 e.Level == LogLevel.Warning &&
-                e.Message.Contains("Notification channel is full", StringComparison.Ordinal));
+                e.Message.Contains("Notification queue is full", StringComparison.Ordinal));
 
             config.DiscordWebhookUrl = ValidWebhookUrl;
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
@@ -472,7 +603,7 @@ public class EventSubscriberServiceTests : IDisposable
             var args = new VideoReleaseSavedEventArgs
             {
                 Video = Stub<IVideo>(),
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             };
 
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
@@ -522,7 +653,7 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = Stub<IVideo>(),
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
 
             Assert.Empty(httpHandler.DeliveredLabels);
@@ -632,17 +763,17 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = tvVideo,
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = movieVideo,
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
             metadataProxy.Raise(nameof(IMetadataService.SeriesAdded), new SeriesInfoUpdatedEventArgs(
                 tvSeries, UpdateReason.Added));
             releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
-                failedVideo, isSuccessful: false, isCancelled: false));
+                failedVideo, isSuccessful: false, isCancelled: false, isSaved: true));
 
             await httpHandler.WaitForRequestCountAsync(4);
 
@@ -691,7 +822,7 @@ public class EventSubscriberServiceTests : IDisposable
             var args = new VideoReleaseSavedEventArgs
             {
                 Video = Stub<IVideo>(),
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             };
 
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
@@ -761,7 +892,7 @@ public class EventSubscriberServiceTests : IDisposable
 
             releaseProxy.Raise(
                 nameof(IVideoReleaseService.ReleaseSaved),
-                new VideoReleaseSavedEventArgs { Video = video, ReleaseInfo = Stub<IReleaseInfo>() });
+                new VideoReleaseSavedEventArgs { Video = video, ReleaseInfo = ManualRelease() });
             await httpHandler.WaitForRequestCountAsync(1);
 
             var delivery = Assert.Single(httpHandler.Deliveries);
@@ -809,7 +940,7 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = video,
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
 
             await httpHandler.WaitForRequestCountAsync(1);
@@ -863,7 +994,7 @@ public class EventSubscriberServiceTests : IDisposable
                 releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
                 {
                     Video = video,
-                    ReleaseInfo = Stub<IReleaseInfo>(),
+                    ReleaseInfo = ManualRelease(),
                 });
             }
 
@@ -917,12 +1048,12 @@ public class EventSubscriberServiceTests : IDisposable
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = movieVideo,
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
             {
                 Video = orphanVideo,
-                ReleaseInfo = Stub<IReleaseInfo>(),
+                ReleaseInfo = ManualRelease(),
             });
 
             await httpHandler.WaitForRequestCountAsync(2);
@@ -973,7 +1104,7 @@ public class EventSubscriberServiceTests : IDisposable
                 releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
                 {
                     Video = video,
-                    ReleaseInfo = Stub<IReleaseInfo>(),
+                    ReleaseInfo = ManualRelease(),
                 });
             }
 
@@ -1206,7 +1337,7 @@ public class EventSubscriberServiceTests : IDisposable
                     [nameof(IVideo.EarliestKnownName)] = fileName,
                 });
                 releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
-                    video, isSuccessful: false, isCancelled: false));
+                    video, isSuccessful: false, isCancelled: false, isSaved: true));
             }
 
             Assert.Empty(httpHandler.Deliveries);
@@ -1237,7 +1368,7 @@ public class EventSubscriberServiceTests : IDisposable
         try
         {
             releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
-                Stub<IVideo>(), isSuccessful: false, isCancelled: false));
+                Stub<IVideo>(), isSuccessful: false, isCancelled: false, isSaved: true));
 
             fakeTime.Advance(TimeSpan.FromSeconds(15));
             await httpHandler.WaitForRequestCountAsync(1);
@@ -1540,10 +1671,11 @@ public class EventSubscriberServiceTests : IDisposable
     private static VideoReleaseSearchCompletedEventArgs CreateSearchCompletedArgs(
         IVideo video,
         bool isSuccessful,
-        bool isCancelled) =>
+        bool isCancelled,
+        bool isSaved = false) =>
         new()
         {
-            IsSaved = false,
+            IsSaved = isSaved,
             IsAutomatic = true,
             AttemptedProviders = Array.Empty<ReleaseProviderInfo>(),
             SelectedProvider = isSuccessful
@@ -1567,6 +1699,28 @@ public class EventSubscriberServiceTests : IDisposable
     {
         var instance = DispatchProxy.Create<T, PropertyBagProxy>();
         ((PropertyBagProxy)(object)instance).DefaultStringValue = "/media/test.mkv";
+        return instance;
+    }
+
+    private static IVideo VideoImportedAt(DateTime importedAtUtc)
+    {
+        var instance = Stub<IVideo>();
+        ((PropertyBagProxy)(object)instance).Properties = new Dictionary<string, object?>
+        {
+            [nameof(IVideo.ImportedAt)] = importedAtUtc,
+        };
+        return instance;
+    }
+
+    private static IReleaseInfo ManualRelease() => ReleaseFrom("User");
+
+    private static IReleaseInfo ReleaseFrom(string providerName)
+    {
+        var instance = Stub<IReleaseInfo>();
+        ((PropertyBagProxy)(object)instance).Properties = new Dictionary<string, object?>
+        {
+            [nameof(IReleaseInfo.ProviderName)] = providerName,
+        };
         return instance;
     }
 

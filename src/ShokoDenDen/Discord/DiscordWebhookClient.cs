@@ -19,7 +19,8 @@ public sealed class DiscordWebhookClient
     private const string AttachmentUrlPrefix = "attachment://";
     private const long MaxAttachmentBytes = 4 * 1024 * 1024;
     private static readonly TimeSpan DefaultRetryDelay = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(30);
+    private const int MaxRateLimitRetries = 3;
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(60);
     private static readonly IReadOnlySet<string> EmptyAttachmentUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> AllowedHosts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -140,10 +141,9 @@ public sealed class DiscordWebhookClient
             var response = await PostAsync(webhookUrl, json, loadedAttachments, cancellationToken).ConfigureAwait(false);
             try
             {
-                if (response.IsSuccessStatusCode)
-                    return true;
-
-                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                for (var retries = 0;
+                    response.StatusCode == HttpStatusCode.TooManyRequests && retries < MaxRateLimitRetries;
+                    retries++)
                 {
                     var delay = GetRetryAfterDelay(response);
                     _logger.LogWarning("Discord webhook rate limited (429); retrying after {DelayMs} ms.", delay.TotalMilliseconds);
@@ -151,9 +151,10 @@ public sealed class DiscordWebhookClient
 
                     response.Dispose();
                     response = await PostAsync(webhookUrl, json, loadedAttachments, cancellationToken).ConfigureAwait(false);
-                    if (response.IsSuccessStatusCode)
-                        return true;
                 }
+
+                if (response.IsSuccessStatusCode)
+                    return true;
 
                 if (loadedAttachments.Count > 0
                     && response.StatusCode is not (HttpStatusCode.TooManyRequests

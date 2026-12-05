@@ -16,7 +16,7 @@ ShokoDenDen places incoming library events into a bounded `256`-item channel and
 
 Matched episodes, matched movies, batched episodes, newly added series, and failed matches (Manual Interaction Needed) each have their own layout in `templates.json`. Poster and backdrop artwork uses Shoko's remote HTTPS image URLs when available (so Discord mobile shows text notifications instead of "Sent an image") and falls back to `multipart/form-data` uploads for local-only artwork, falling back to plain JSON if an upload fails. When you edit card titles, descriptions, colours, artwork toggles, or `{token}` fields in `templates.json`, the plugin reloads them on the next notification with no restart needed.
 
-Batching is off by default. Turn it on and episodes matched for the same series within a short window are rolled into one summary card with the episode range, total size, release groups, and qualities, so a season import doesn't post one embed per file. Video file events (detected, hashed, relocated, deleted) and failed matches are rolled up the same way, one card per event type listing the file names.
+Batching is off by default. Turn it on and episodes matched for the same series within a short window are rolled into one summary card with the episode range, total size, release groups, and qualities, so a season import doesn't post one embed per file. Video file events (detected, hashed, relocated, deleted) and failed matches are rolled up the same way, one card per event type listing the file names in alphabetical order.
 
 You can configure the plugin inside Shoko Server Web UI, where the webhook URL stays masked and buttons let you send a test card or reset templates to defaults. A Templates tab lets you edit every card visually or as raw JSON and shows a live Discord preview as you type.
 
@@ -24,8 +24,8 @@ You can configure the plugin inside Shoko Server Web UI, where the webhook URL s
 
 | Setting | Shoko Event | Default | Notification Card |
 | --- | --- | --- | --- |
-| `ReleaseSaved` | `IVideoReleaseService.ReleaseSaved` | Enabled | Episode Matched, Movie Matched, or Episodes Batched (templated) |
-| `MappingFailed` | `IVideoReleaseService.SearchCompleted` (`!IsSuccessful && !IsCancelled`) | Enabled | Manual Interaction Needed (templated) |
+| `ReleaseSaved` | `IVideoReleaseService.SearchCompleted` (match found and file kept), or `ReleaseSaved` for manual links | Enabled | Episode Matched, Movie Matched, or Episodes Batched (templated) |
+| `MappingFailed` | `IVideoReleaseService.SearchCompleted` (`!IsSuccessful && !IsCancelled && IsSaved`) | Enabled | Manual Interaction Needed (templated) |
 | `SeriesAdded` | `IMetadataService.SeriesAdded` (`IShokoSeries`) | Disabled | Series Added (templated) |
 | `SeriesRemoved` | `IMetadataService.SeriesRemoved` (`IShokoSeries`) | Disabled | Compact Series Removed embed |
 | `ReleaseDeleted` | `IVideoReleaseService.ReleaseDeleted` (skips re-match replacements) | Disabled | Compact Release Deleted embed |
@@ -35,6 +35,8 @@ You can configure the plugin inside Shoko Server Web UI, where the webhook URL s
 | `VideoFileDeleted` | `IVideoService.VideoFileDeleted` | Disabled | Compact file embed (Duplicate File Removed when another copy stays in the library) |
 
 With Episode Batching enabled (see Configuration below), matched episodes arrive as Episodes Batched cards and the four video file events and failed matches arrive as summary cards such as "Video Files Hashed (5)" or "Manual Interaction Needed (3)". A single failed match below Minimum Batch Size still uses your Manual Interaction Needed template; the summary card has a fixed layout. When Shoko deletes a file because another copy of it is already in the library (for example, with automatic duplicate removal on import), the card says Duplicate File Removed and names the copy that was kept. Those are batched apart from real deletes. Movies, release deletions, and series added or removed are never batched.
+
+ShokoDenDen sends a matched card only after Shoko has decided to keep the file, so a file that Shoko's automatic delete on import removes gets no card. If Shoko saves a release again for a file it already had (for example to fill in missing audio languages), you won't get a second card.
 
 ## 📸 Notification samples
 
@@ -130,7 +132,7 @@ After saving your Discord Webhook URL, use Test Webhook to preview your `templat
 
 The Templates tab edits `templates.json` without leaving Shoko Web UI. You'll need an administrator account.
 
-- Pick any of the five cards and edit it in the Visual editor (title, description, colour picker, poster and backdrop toggles, and a field list you can add to, remove from, and reorder) or switch to Raw JSON. Both views stay in sync.
+- Pick any of the five cards and edit it in the Visual editor (title, description, colour picker, poster and backdrop toggles, and a field list you can add to, remove from, and reorder) or switch to Raw JSON. Both views stay in sync. The Manual Interaction Needed card never has artwork, so its poster and backdrop toggles are greyed out.
 - The Token Reference lists every `{token}` by category. Click one to insert it at the cursor in the last template input you edited, or to copy it if you haven't picked an input yet.
 - The Live Preview redraws the card on every edit using realistic sample values and your Instance Name, and hides fields whose tokens would come out empty, as the real notification does.
 - Save Templates checks colours and fields before writing the file, Discard Changes reverts unsaved edits, and Reset Templates to Defaults restores the built-in layouts after you confirm. Resetting overwrites all your custom cards.

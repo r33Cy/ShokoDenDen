@@ -6,6 +6,7 @@ using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Events;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Metadata.Shoko;
+using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Events;
 using Shoko.Abstractions.Video.Services;
 using ShokoDenDen.Configuration;
@@ -20,6 +21,8 @@ namespace ShokoDenDen.Services;
 public sealed class EventSubscriberService : BackgroundService
 {
     private const int ChannelCapacity = 256;
+    private const string ManualLinkProviderName = "User";
+    private static readonly TimeSpan RecentImportWindow = TimeSpan.FromMinutes(10);
 
     private readonly IVideoService _videoService;
     private readonly IVideoReleaseService _videoReleaseService;
@@ -33,6 +36,8 @@ public sealed class EventSubscriberService : BackgroundService
     private readonly Channel<NotificationEnvelope> _channel;
     private readonly NotificationBatcher<EpisodeBatchItem> _episodeBatcher;
     private readonly NotificationBatcher<FileEventBatchItem> _fileBatcher;
+    private readonly TimeProvider _timeProvider;
+    private int _droppedNotifications;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="EventSubscriberService"/> class.
@@ -77,6 +82,7 @@ public sealed class EventSubscriberService : BackgroundService
         _tokenMapBuilder = tokenMapBuilder;
         _discordWebhookClient = discordWebhookClient;
         _logger = logger;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _channel = Channel.CreateBounded<NotificationEnvelope>(
             new BoundedChannelOptions(ChannelCapacity)
             {
@@ -88,7 +94,7 @@ public sealed class EventSubscriberService : BackgroundService
         _episodeBatcher = new NotificationBatcher<EpisodeBatchItem>(
             envelope => _channel.Writer.TryWrite(envelope),
             FormatBatchedEnvelope,
-            timeProvider,
+            _timeProvider,
             logger);
         _fileBatcher = new NotificationBatcher<FileEventBatchItem>(
             envelope => _channel.Writer.TryWrite(envelope),
@@ -96,7 +102,7 @@ public sealed class EventSubscriberService : BackgroundService
                 items[0].EventName,
                 items,
                 _configurationProvider.Load().InstanceName),
-            timeProvider,
+            _timeProvider,
             logger);
     }
 
@@ -130,10 +136,11 @@ public sealed class EventSubscriberService : BackgroundService
         _videoReleaseService.ReleaseDeleted -= OnReleaseDeleted;
         _metadataService.SeriesRemoved -= OnSeriesRemoved;
 
-        var flushed = _episodeBatcher.FlushAll() + _fileBatcher.FlushAll();
+        _episodeBatcher.FlushAll();
+        _fileBatcher.FlushAll();
         _channel.Writer.TryComplete();
 
-        if (flushed > 0 && ExecuteTask is not null)
+        if (ExecuteTask is not null)
             await Task.WhenAny(ExecuteTask, Task.Delay(TimeSpan.FromSeconds(5), cancellationToken)).ConfigureAwait(false);
 
         await base.StopAsync(cancellationToken).ConfigureAwait(false);
@@ -166,19 +173,42 @@ public sealed class EventSubscriberService : BackgroundService
                 {
                     _logger.LogError(ex, "Unhandled error while delivering Discord webhook notification.");
                 }
+
+                if (_channel.Reader.Count == 0)
+                    ReportDroppedNotifications();
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
         }
+
+        ReportDroppedNotifications();
     }
 
-    private void OnReleaseSaved(object? sender, VideoReleaseSavedEventArgs e)
+    // Automatic matches are announced from SearchCompleted, which Shoko raises after its duplicate auto-delete step.
+    // shortcut: a release posted through the API under a provider's name gets no card; check GetAvailableProviders if users report it.
+    private void OnReleaseSaved(object? sender, VideoReleaseSavedEventArgs e) =>
+        HandleMatched(
+            nameof(IVideoReleaseService.ReleaseSaved),
+            e,
+            // Shoko's rule (StoredReleaseInfo.HasProviderName): the Web UI saves edited links as e.g. "AniDB+User".
+            args => args.ReleaseInfo?.ProviderName?.Split('+').Contains(ManualLinkProviderName) is true);
+
+    private void HandleMatched(
+        string eventName,
+        VideoReleaseSavedEventArgs e,
+        Func<VideoReleaseSavedEventArgs, bool>? shouldHandle = null)
     {
         try
         {
-            if (!TryLoadEnabledConfig(e, c => c.ReleaseSaved, out var config))
+            if (!TryLoadEnabledConfig(
+                    e,
+                    c => c.ReleaseSaved,
+                    out var config,
+                    args => (shouldHandle?.Invoke(args) ?? true) && IsRecentImport(args.Video)))
+            {
                 return;
+            }
 
             var tokens = _tokenMapBuilder.BuildForReleaseSaved(e, config.ShokoWebUiBaseUrl);
             var singleEnvelope = DiscordEmbedFormatter.FormatReleaseSaved(
@@ -198,9 +228,7 @@ public sealed class EventSubscriberService : BackgroundService
                     .Select(ep => (ep.Type, ep.EpisodeNumber))
                     .ToArray() ?? [];
 
-                var primaryFile = e.Video?.Files?.FirstOrDefault(f => f is not null && f.IsAvailable)
-                    ?? e.Video?.Files?.FirstOrDefault(f => f is not null);
-                var fileSizeBytes = primaryFile?.Size > 0 ? primaryFile.Size : e.Video?.Size ?? 0;
+                var fileSizeBytes = TokenMapBuilder.ResolveFileSize(TokenMapBuilder.ResolvePrimaryFile(e.Video), e.Video);
 
                 tokens.TryGetValue("release.group", out var releaseGroup);
                 tokens.TryGetValue("media.quality", out var quality);
@@ -224,9 +252,14 @@ public sealed class EventSubscriberService : BackgroundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Unhandled error while handling {EventName} event.", nameof(IVideoReleaseService.ReleaseSaved));
+            _logger.LogError(ex, "Unhandled error while handling {EventName} event.", eventName);
         }
     }
+
+    // Shoko keeps the old import date only when it re-saves the same release, so an older date means a refresh, not a new match.
+    private bool IsRecentImport(IVideo? video) =>
+        video?.ImportedAt is not { } importedAt
+        || importedAt >= _timeProvider.GetUtcNow().UtcDateTime - RecentImportWindow;
 
     private NotificationEnvelope FormatBatchedEnvelope(IReadOnlyList<EpisodeBatchItem> items)
     {
@@ -243,7 +276,16 @@ public sealed class EventSubscriberService : BackgroundService
             _imageManager);
     }
 
-    private void OnSearchCompleted(object? sender, VideoReleaseSearchCompletedEventArgs e) =>
+    private void OnSearchCompleted(object? sender, VideoReleaseSearchCompletedEventArgs e)
+    {
+        if (e is not null && e.IsSuccessful && e.IsSaved)
+        {
+            HandleMatched(
+                nameof(IVideoReleaseService.SearchCompleted),
+                new VideoReleaseSavedEventArgs { Video = e.Video, ReleaseInfo = e.ReleaseInfo });
+            return;
+        }
+
         TryEnqueue(
             nameof(IVideoReleaseService.SearchCompleted),
             e,
@@ -253,8 +295,10 @@ public sealed class EventSubscriberService : BackgroundService
                 _templateProvider.GetTemplates(),
                 _tokenMapBuilder.BuildForMappingFailed(args, config.ShokoWebUiBaseUrl),
                 config.InstanceName),
-            args => !args.IsSuccessful && !args.IsCancelled,
+            // The Web UI's link tool previews with saveRelease: false (IsSaved = false); import-queue failures always set IsSaved.
+            args => !args.IsSuccessful && !args.IsCancelled && args.IsSaved,
             args => (DiscordEmbedFormatter.ResolveFileName(null, args.Video), args.Video?.Size ?? 0));
+    }
 
     private void OnVideoFileDetected(object? sender, VideoFileDetectedEventArgs e) =>
         TryEnqueue(
@@ -279,18 +323,22 @@ public sealed class EventSubscriberService : BackgroundService
             e,
             c => c.VideoFileRelocated,
             (args, config) => DiscordEmbedFormatter.FormatVideoFileRelocated(args, config.InstanceName),
-            describeForBatch: args => (Path.GetFileName(args.RelativePath), ResolveFileSize(args)));
+            describeForBatch: args => (Path.GetFileName(args.RelativePath), TokenMapBuilder.ResolveFileSize(args.File, args.Video)));
 
-    private void OnVideoFileDeleted(object? sender, VideoFileEventArgs e) =>
+    private void OnVideoFileDeleted(object? sender, VideoFileEventArgs e)
+    {
+        // Lazy so the lookup runs once, inside TryEnqueue's try/catch and only when the event is enabled.
+        var keptCopy = new Lazy<IVideoFile?>(() => DiscordEmbedFormatter.FindKeptCopy(e));
         TryEnqueue(
             nameof(IVideoService.VideoFileDeleted),
             e,
             c => c.VideoFileDeleted,
-            (args, config) => DiscordEmbedFormatter.FormatVideoFileDeleted(args, config.InstanceName),
+            (args, config) => DiscordEmbedFormatter.FormatVideoFileDeleted(args, keptCopy.Value, config.InstanceName),
             describeForBatch: DescribeFileEvent,
-            resolveBatchKey: args => DiscordEmbedFormatter.FindKeptCopy(args) is null
+            resolveBatchKey: _ => keptCopy.Value is null
                 ? nameof(IVideoService.VideoFileDeleted)
                 : DiscordEmbedFormatter.DuplicateFileRemovedEventName);
+    }
 
     private void OnSeriesAdded(object? sender, SeriesInfoUpdatedEventArgs e) =>
         TryEnqueue(
@@ -355,10 +403,7 @@ public sealed class EventSubscriberService : BackgroundService
     }
 
     private static (string? FileName, long FileSizeBytes) DescribeFileEvent(VideoFileEventArgs e) =>
-        (DiscordEmbedFormatter.ResolveFileName(e.File, e.Video, e.RelativePath), ResolveFileSize(e));
-
-    private static long ResolveFileSize(VideoFileEventArgs e) =>
-        e.File?.Size > 0 ? e.File.Size : e.Video?.Size ?? 0;
+        (DiscordEmbedFormatter.ResolveFileName(e.File, e.Video, e.RelativePath), TokenMapBuilder.ResolveFileSize(e.File, e.Video));
 
     private bool TryLoadEnabledConfig<TArgs>(
         TArgs? e,
@@ -382,9 +427,20 @@ public sealed class EventSubscriberService : BackgroundService
         return enabledEvents is not null && isEnabled(enabledEvents);
     }
 
-    private void OnNotificationDropped(NotificationEnvelope envelope) =>
-        _logger.LogWarning(
-            "Notification channel is full (capacity {Capacity}); dropping {Notification}.",
-            ChannelCapacity,
-            envelope.Payload.Embeds?.FirstOrDefault()?.Title ?? "Notification");
+    private void OnNotificationDropped(NotificationEnvelope envelope)
+    {
+        if (Interlocked.Increment(ref _droppedNotifications) == 1)
+        {
+            _logger.LogWarning(
+                "Notification queue is full (capacity {Capacity}); dropping new notifications until it drains.",
+                ChannelCapacity);
+        }
+    }
+
+    private void ReportDroppedNotifications()
+    {
+        var dropped = Interlocked.Exchange(ref _droppedNotifications, 0);
+        if (dropped > 0)
+            _logger.LogWarning("Dropped {Count} notifications while the queue was full.", dropped);
+    }
 }

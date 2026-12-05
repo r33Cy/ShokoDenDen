@@ -31,10 +31,10 @@ public static partial class TemplateRenderer
 {
     private const int MaxTitleLength = 256;
     private const int MaxDescriptionLength = 4096;
-    private const int MaxAuthorNameLength = 256;
+    internal const int MaxAuthorNameLength = 256;
     private const int MaxFooterTextLength = 2048;
     private const int MaxFieldNameLength = 256;
-    private const int MaxFieldValueLength = 1024;
+    internal const int MaxFieldValueLength = 1024;
     internal const int MaxFieldCount = 25;
     private const int MaxTotalEmbedCharacters = 6000;
 
@@ -61,7 +61,7 @@ public static partial class TemplateRenderer
         var authorName = TakeFromBudget(NonEmptyOrNull(context?.AuthorName), MaxAuthorNameLength, ref remaining);
         var footerText = TakeFromBudget(NonEmptyOrNull(context?.FooterText), MaxFooterTextLength, ref remaining);
         var description = TakeFromBudget(NonEmptyOrNull(ReplaceTokens(template.Description, tokens)), MaxDescriptionLength, ref remaining);
-        var url = NonEmptyOrNull(GetToken(tokens, "embed.url"));
+        var url = NonEmptyOrNull(tokens.GetValueOrDefault("embed.url"));
         var color = ParseColor(template.Color) ?? context?.FallbackColor;
 
         var fields = new List<DiscordEmbedField>();
@@ -186,7 +186,7 @@ public static partial class TemplateRenderer
         var rendered = TokenRegex().Replace(input, match =>
         {
             total++;
-            var resolved = GetToken(tokens, match.Groups[1].Value);
+            var resolved = tokens.GetValueOrDefault(match.Groups[1].Value);
             if (!string.IsNullOrWhiteSpace(resolved))
                 nonEmpty++;
 
@@ -197,9 +197,6 @@ public static partial class TemplateRenderer
         nonEmptyTokenCount = nonEmpty;
         return rendered;
     }
-
-    private static string? GetToken(IReadOnlyDictionary<string, string?> tokens, string key) =>
-        tokens.TryGetValue(key, out var value) ? value : null;
 
     private static string? NonEmptyOrNull(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value;

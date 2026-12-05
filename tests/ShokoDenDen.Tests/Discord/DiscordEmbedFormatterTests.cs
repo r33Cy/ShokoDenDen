@@ -122,7 +122,7 @@ public class DiscordEmbedFormatterTests
         });
         var args = new VideoFileEventArgs("Series/deleted-ep.mkv", folder, file, Stub<IVideo>());
 
-        var envelope = DiscordEmbedFormatter.FormatVideoFileDeleted(args);
+        var envelope = DiscordEmbedFormatter.FormatVideoFileDeleted(args, keptCopy: null);
 
         Assert.Empty(envelope.Attachments);
         var embed = Assert.Single(envelope.Payload.Embeds!);
@@ -624,7 +624,7 @@ public class DiscordEmbedFormatterTests
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileDetected(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileHashed(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileRelocated(null!));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileDeleted(null!));
+        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileDeleted(null!, keptCopy: null));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatReleaseDeleted(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesRemoved(null!));
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(null!, templates, tokens));
@@ -727,7 +727,8 @@ public class DiscordEmbedFormatterTests
         Assert.DoesNotContain(detectedEmbed.Fields!, f => f.Name == "Path");
 
         var deleted = DiscordEmbedFormatter.FormatVideoFileDeleted(
-            new VideoFileEventArgs(relativePath, folder, Stub<IVideoFile>(), Stub<IVideo>()));
+            new VideoFileEventArgs(relativePath, folder, Stub<IVideoFile>(), Stub<IVideo>()),
+            keptCopy: null);
         var deletedEmbed = Assert.Single(deleted.Payload.Embeds!);
         AssertField(deletedEmbed, "File", "[SubsPlease] Episode 02.mkv");
         Assert.DoesNotContain(deletedEmbed.Fields!, f => f.Name == "Path");
@@ -808,18 +809,19 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatVideoFilesBatched_ListsFileNamesInArrivalOrderAndSumsSizes()
+    public void FormatVideoFilesBatched_ListsFileNamesAlphabeticallyAndSumsSizes()
     {
         var items = new[]
         {
             new FileEventBatchItem("VideoFileHashed", "b.mkv", 1_048_576L, SingleEnvelopeStub),
             new FileEventBatchItem("VideoFileHashed", "  ", 0L, SingleEnvelopeStub),
+            new FileEventBatchItem("VideoFileHashed", "C.mkv", 0L, SingleEnvelopeStub),
             new FileEventBatchItem("VideoFileHashed", "a.mkv", 1_048_576L, SingleEnvelopeStub),
         };
 
         var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", items).Payload.Embeds!);
 
-        AssertField(embed, "Files", "b.mkv\na.mkv", expectedInline: false);
+        AssertField(embed, "Files", "a.mkv\nb.mkv\nC.mkv", expectedInline: false);
         AssertField(embed, "Total Size", TokenMapBuilder.FormatFileSize(2_097_152L), expectedInline: true);
     }
 
@@ -861,7 +863,7 @@ public class DiscordEmbedFormatterTests
             removed: StubFile(id: 1, fileName: "dup.mkv", relativePath: "Drop/dup.mkv", size: 1_048_576L),
             remaining: StubFile(id: 2, fileName: "orig.mkv", relativePath: "Show/orig.mkv"));
 
-        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args).Payload.Embeds!);
+        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args, DiscordEmbedFormatter.FindKeptCopy(args)).Payload.Embeds!);
 
         Assert.Equal("Duplicate File Removed", embed.Title);
         Assert.Equal(0x5865F2, embed.Color);
@@ -877,7 +879,7 @@ public class DiscordEmbedFormatterTests
             removed: StubFile(id: 1, fileName: "dup.mkv"),
             remaining: StubFile(id: 2, fileName: "orig.mkv", relativePath: "  "));
 
-        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args).Payload.Embeds!);
+        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args, DiscordEmbedFormatter.FindKeptCopy(args)).Payload.Embeds!);
 
         AssertField(embed, "Kept", "orig.mkv");
         Assert.DoesNotContain(embed.Fields!, f => f.Name == "Size");
@@ -889,7 +891,7 @@ public class DiscordEmbedFormatterTests
         var removed = StubFile(id: 1, fileName: "last.mkv");
         var args = CreateDeleteArgs(removed, remaining: removed);
 
-        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args).Payload.Embeds!);
+        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args, DiscordEmbedFormatter.FindKeptCopy(args)).Payload.Embeds!);
 
         Assert.Equal("Video File Deleted", embed.Title);
         Assert.Equal(0xED4245, embed.Color);

@@ -208,9 +208,8 @@ public class NotificationBatcherTests
         batcher.Add(CreateItem(seriesId: 1, episodeNumber: 2), settings);
         batcher.Add(CreateItem(seriesId: 2, episodeNumber: 1, singleSeries2), settings);
 
-        var flushedBatches = batcher.FlushAll();
+        batcher.FlushAll();
 
-        Assert.Equal(2, flushedBatches);
         Assert.Equal(2, emitted.Count);
         Assert.Contains(emitted, e => e.Payload.Embeds![0].Title == "Batched 1: 2");
         Assert.Contains(emitted, e => ReferenceEquals(e, singleSeries2));
@@ -284,9 +283,8 @@ public class NotificationBatcherTests
 
         allowFormatFinish.Set();
         await advanceTask;
-        var flushed = await flushTask;
+        await flushTask;
 
-        Assert.Equal(1, flushed);
         Assert.Single(emitted);
     }
 

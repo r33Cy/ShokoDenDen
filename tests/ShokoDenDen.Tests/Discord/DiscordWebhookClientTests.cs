@@ -200,6 +200,32 @@ public class DiscordWebhookClientTests
         Assert.Equal(2, handler.Requests.Count);
     }
 
+    [Theory]
+    [InlineData(2, true, 3)]
+    [InlineData(int.MaxValue, false, 4)]
+    public async Task SendPayloadAsync_OnRepeated429_RetriesUpToThreeTimes(int rateLimitedAttempts, bool expectedResult, int expectedRequests)
+    {
+        var attempt = 0;
+        var handler = new StubHttpMessageHandler((_, _) =>
+        {
+            attempt++;
+            if (attempt <= rateLimitedAttempts)
+            {
+                var rateLimited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                rateLimited.Headers.TryAddWithoutValidation("Retry-After", "0.01");
+                return Task.FromResult(rateLimited);
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+        });
+        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+
+        var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "Burst" }] }));
+
+        Assert.Equal(expectedResult, result);
+        Assert.Equal(expectedRequests, handler.Requests.Count);
+    }
+
     [Fact]
     public async Task SendPayloadAsync_On429WhenCancelledDuringDelay_ReturnsFalseWithoutRetrying()
     {

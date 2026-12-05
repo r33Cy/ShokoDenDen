@@ -104,7 +104,7 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
             if (batching.MinimumBatchSize is < 2 or > 50)
             {
                 errors[$"{nameof(Batching)}.{nameof(BatchingConfiguration.MinimumBatchSize)}"] =
-                    ["The minimum batch size must be between 2 and 50 episodes."];
+                    ["The minimum batch size must be between 2 and 50."];
             }
         }
 
@@ -269,27 +269,27 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         public bool Enabled { get; set; } = false;
 
         /// <summary>
-        /// Sliding debounce window in seconds before flushing a pending series batch.
+        /// Sliding debounce window in seconds after the last item before flushing a pending batch.
         /// </summary>
         [Display(
             Name = "Debounce Window (Seconds)",
-            Description = "Wait this many seconds after the last matched episode before sending (5–300).")]
+            Description = "Wait this many seconds after the last matched episode or file event before sending (5–300).")]
         public int WindowSeconds { get; set; } = 30;
 
         /// <summary>
-        /// Maximum seconds from the first matched episode in a batch before forcing a flush.
+        /// Maximum seconds from the first item in a batch before forcing a flush.
         /// </summary>
         [Display(
             Name = "Max Wait (Seconds)",
-            Description = "Maximum seconds from the first episode before flushing (5–600, >= Debounce Window).")]
+            Description = "Maximum seconds from the first item in a batch before sending (5–600, >= Debounce Window).")]
         public int MaxWaitSeconds { get; set; } = 120;
 
         /// <summary>
-        /// Minimum number of episodes required before emitting an <c>EpisodesBatched</c> summary embed.
+        /// Minimum number of items in a batch before it is sent as one summary card instead of single cards.
         /// </summary>
         [Display(
             Name = "Minimum Batch Size",
-            Description = "Minimum episodes needed for a batch summary; smaller counts send individually (2–50).")]
+            Description = "Smallest batch sent as one summary card; smaller batches are sent as single cards (2–50).")]
         public int MinimumBatchSize { get; set; } = 2;
     }
 }

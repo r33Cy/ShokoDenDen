@@ -131,9 +131,13 @@ internal static class SettingsPageEndpoints
             return;
         }
 
-        if (!provider.TrySaveTemplates(templates, out var saved, out var error))
+        if (!provider.TrySaveTemplates(templates, out var saved))
         {
-            await WriteErrorAsync(context, StatusCodes.Status500InternalServerError, "Templates", error ?? "Failed to save notification templates.");
+            await WriteErrorAsync(
+                context,
+                StatusCodes.Status500InternalServerError,
+                "Templates",
+                "Failed to write notification templates. Check the Shoko Server logs for details.");
             return;
         }
 

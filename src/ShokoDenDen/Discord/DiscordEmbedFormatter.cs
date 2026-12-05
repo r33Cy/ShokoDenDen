@@ -30,8 +30,6 @@ public static class DiscordEmbedFormatter
     private const int ColorBlue = 0x5865F2;
     private const int ColorYellow = 0xFEE75C;
     private const int ColorOrange = 0xE67E22;
-    private const int MaxAuthorNameLength = 256;
-    private const int MaxFieldValueLength = 1024;
 
     private static readonly DiscordEmbedFooter DefaultFooter = new() { Text = DefaultInstanceName };
 
@@ -130,7 +128,7 @@ public static class DiscordEmbedFormatter
         var fields = new List<DiscordEmbedField>();
         AddFieldIfNotEmpty(fields, "File", ResolveFileName(e.File, e.Video, e.RelativePath));
 
-        var size = e.File?.Size > 0 ? e.File.Size : e.Video?.Size ?? 0;
+        var size = TokenMapBuilder.ResolveFileSize(e.File, e.Video);
         if (size > 0)
             AddFieldIfNotEmpty(fields, "Size", TokenMapBuilder.FormatFileSize(size), inline: true);
 
@@ -160,9 +158,10 @@ public static class DiscordEmbedFormatter
     /// Formats a <see cref="Shoko.Abstractions.Video.Services.IVideoService.VideoFileDeleted"/> event.
     /// </summary>
     /// <param name="e">Video file deleted event arguments.</param>
+    /// <param name="keptCopy">Another file of the same video that survives the delete (see <see cref="FindKeptCopy"/>), or <c>null</c> when the deleted file was the last copy.</param>
     /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <returns>Notification envelope with empty attachments.</returns>
-    public static NotificationEnvelope FormatVideoFileDeleted(VideoFileEventArgs e, string? instanceName = null)
+    /// <returns>A red delete card, or a blue duplicate-removed card when <paramref name="keptCopy"/> is set; attachments are empty.</returns>
+    public static NotificationEnvelope FormatVideoFileDeleted(VideoFileEventArgs e, IVideoFile? keptCopy, string? instanceName = null)
     {
         ArgumentNullException.ThrowIfNull(e);
 
@@ -170,7 +169,6 @@ public static class DiscordEmbedFormatter
         var fileName = ResolveFileName(e.File, e.Video, e.RelativePath);
         AddFieldIfNotEmpty(fields, "File", fileName);
 
-        var keptCopy = FindKeptCopy(e);
         if (keptCopy is null)
         {
             AddPathFieldIfDistinct(fields, e.RelativePath, fileName);
@@ -178,8 +176,9 @@ public static class DiscordEmbedFormatter
         }
 
         AddFieldIfNotEmpty(fields, "Kept", TokenMapBuilder.FirstNonEmpty(keptCopy.RelativePath, keptCopy.FileName));
-        if (e.File?.Size > 0)
-            AddFieldIfNotEmpty(fields, "Size", TokenMapBuilder.FormatFileSize(e.File.Size), inline: true);
+        var size = TokenMapBuilder.ResolveFileSize(e.File, e.Video);
+        if (size > 0)
+            AddFieldIfNotEmpty(fields, "Size", TokenMapBuilder.FormatFileSize(size), inline: true);
 
         return BuildEnvelope("Duplicate File Removed", ColorBlue, instanceName, fields: fields);
     }
@@ -197,7 +196,7 @@ public static class DiscordEmbedFormatter
     /// (<c>SearchCompleted</c>), as a compact summary card.
     /// </summary>
     /// <param name="eventName">Batch event name (for example <c>VideoFileHashed</c> or <c>SearchCompleted</c>).</param>
-    /// <param name="items">Batched file snapshots in arrival order.</param>
+    /// <param name="items">Batched file snapshots; the <c>Files</c> field lists their names alphabetically.</param>
     /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
     /// <returns>Notification envelope with empty attachments.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="eventName"/> is not a video file event.</exception>
@@ -226,6 +225,7 @@ public static class DiscordEmbedFormatter
         var names = items
             .Where(item => !string.IsNullOrWhiteSpace(item.FileName))
             .Select(item => item.FileName!.Trim())
+            .Order(StringComparer.InvariantCultureIgnoreCase)
             .ToList();
         AddFieldIfNotEmpty(fields, "Files", JoinNamesWithinFieldLimit(names));
 
@@ -249,7 +249,7 @@ public static class DiscordEmbedFormatter
     private static string JoinNamesWithinFieldLimit(IReadOnlyList<string> names)
     {
         var joined = string.Join('\n', names);
-        if (joined.Length <= MaxFieldValueLength)
+        if (joined.Length <= TemplateRenderer.MaxFieldValueLength)
             return joined;
 
         var builder = new System.Text.StringBuilder();
@@ -260,7 +260,7 @@ public static class DiscordEmbedFormatter
             var separatorLength = included == 0 ? 0 : 1;
             var projectedLength = builder.Length + separatorLength + names[included].Length
                 + 1 + MoreLine(remainingAfter).Length;
-            if (projectedLength > MaxFieldValueLength)
+            if (projectedLength > TemplateRenderer.MaxFieldValueLength)
                 break;
 
             if (included > 0)
@@ -522,7 +522,7 @@ public static class DiscordEmbedFormatter
     private static string ResolveAuthorName(string? instanceName) =>
         string.IsNullOrWhiteSpace(instanceName)
             ? DefaultInstanceName
-            : TemplateRenderer.Truncate(instanceName.Trim(), MaxAuthorNameLength);
+            : TemplateRenderer.Truncate(instanceName.Trim(), TemplateRenderer.MaxAuthorNameLength);
 
     private static NotificationEnvelope BuildEnvelope(
         string title,
@@ -578,7 +578,7 @@ public static class DiscordEmbedFormatter
         fields.Add(new DiscordEmbedField
         {
             Name = name,
-            Value = TemplateRenderer.Truncate(value.Trim(), MaxFieldValueLength),
+            Value = TemplateRenderer.Truncate(value.Trim(), TemplateRenderer.MaxFieldValueLength),
             Inline = inline,
         });
     }

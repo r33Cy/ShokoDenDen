@@ -615,21 +615,21 @@
 
         <div class="field">
           <label class="field-label" for="batching-window">Debounce Window (Seconds)</label>
-          <p class="field-desc">Wait this many seconds after the last matched episode before sending (5&ndash;300).</p>
+          <p class="field-desc">Wait this many seconds after the last matched episode or file event before sending (5&ndash;300).</p>
           <input id="batching-window" type="number" step="1" min="5" max="300" inputmode="numeric">
           <p id="batching-window-error" class="field-error hidden" role="alert"></p>
         </div>
 
         <div class="field">
           <label class="field-label" for="batching-maxwait">Max Wait (Seconds)</label>
-          <p class="field-desc">Maximum seconds from the first episode before flushing (5&ndash;600, &gt;= Debounce Window).</p>
+          <p class="field-desc">Maximum seconds from the first item in a batch before sending (5&ndash;600, &gt;= Debounce Window).</p>
           <input id="batching-maxwait" type="number" step="1" min="5" max="600" inputmode="numeric">
           <p id="batching-maxwait-error" class="field-error hidden" role="alert"></p>
         </div>
 
         <div class="field">
           <label class="field-label" for="batching-minsize">Minimum Batch Size</label>
-          <p class="field-desc">Minimum episodes needed for a batch summary; smaller counts send individually (2&ndash;50).</p>
+          <p class="field-desc">Smallest batch sent as one summary card; smaller batches are sent as single cards (2&ndash;50).</p>
           <input id="batching-minsize" type="number" step="1" min="2" max="50" inputmode="numeric">
           <p id="batching-minsize-error" class="field-error hidden" role="alert"></p>
         </div>
@@ -683,6 +683,7 @@
             <label class="check-label"><input id="template-show-poster" type="checkbox"> Show poster</label>
             <label class="check-label"><input id="template-show-backdrop" type="checkbox"> Show backdrop</label>
           </div>
+          <p id="template-artwork-note" class="field-desc hidden">This card never has artwork: a failed match has no series to take a poster or backdrop from.</p>
           <div class="field">
             <div class="fields-header">
               <span class="field-label">Fields</span>
@@ -747,7 +748,7 @@
         { key: 'MovieMatched', label: 'Movie Matched' },
         { key: 'EpisodesBatched', label: 'Episodes Batched' },
         { key: 'SeriesAdded', label: 'Series Added' },
-        { key: 'ManualInteractionNeeded', label: 'Manual Interaction Needed' }
+        { key: 'ManualInteractionNeeded', label: 'Manual Interaction Needed', hasArtwork: false }
       ];
       const MAX_TEMPLATE_FIELDS = 25;
       const TOKEN_GROUPS = [
@@ -844,6 +845,7 @@
         templateColorText: document.getElementById('template-color-text'),
         templateShowPoster: document.getElementById('template-show-poster'),
         templateShowBackdrop: document.getElementById('template-show-backdrop'),
+        templateArtworkNote: document.getElementById('template-artwork-note'),
         templateFieldsList: document.getElementById('template-fields-list'),
         templateAddFieldBtn: document.getElementById('template-add-field-btn'),
         templateFieldCount: document.getElementById('template-field-count'),
@@ -1540,6 +1542,12 @@
         return state.templates.draft[state.templates.activeCard];
       }
 
+      /** Whether the active card can ever carry a poster or backdrop (absent `hasArtwork` means it can). */
+      function activeCardHasArtwork() {
+        const card = TEMPLATE_CARDS.find((candidate) => candidate.key === state.templates.activeCard);
+        return !card || card.hasArtwork !== false;
+      }
+
       function activeCardJson() {
         return JSON.stringify(activeDraft(), null, 2);
       }
@@ -1738,7 +1746,16 @@
         els.templateColorPicker.value = rgb === null ? '#000000' : formatHexColour(rgb);
         els.templateShowPoster.checked = template.ShowPoster;
         els.templateShowBackdrop.checked = template.ShowBackdrop;
+        applyArtworkState();
         renderFieldList();
+      }
+
+      /** Cards without artwork (a failed match has no series) lock the poster/backdrop toggles and explain why. */
+      function applyArtworkState() {
+        const artwork = activeCardHasArtwork();
+        els.templateShowPoster.disabled = !artwork || state.busy;
+        els.templateShowBackdrop.disabled = !artwork || state.busy;
+        els.templateArtworkNote.classList.toggle('hidden', artwork);
       }
 
       function createFieldTextInput(index, part, placeholder, initialValue, applyValue) {
@@ -1923,7 +1940,10 @@
         const template = activeDraft();
         const tokens = templates.sampleTokens[templates.activeCard] || {};
 
-        const embed = createPreviewElement('div', template.ShowPoster ? 'embed has-poster' : 'embed');
+        const artwork = activeCardHasArtwork();
+        const showPoster = artwork && template.ShowPoster;
+        const showBackdrop = artwork && template.ShowBackdrop;
+        const embed = createPreviewElement('div', showPoster ? 'embed has-poster' : 'embed');
         const rgb = parseColor(template.Color);
         embed.style.borderLeftColor = rgb === null ? 'var(--panel-border)' : formatHexColour(rgb);
         embed.append(createPreviewElement('div', 'embed-author', 'preview-author', els.instanceName.value.trim() || 'ShokoDenDen'));
@@ -1939,8 +1959,8 @@
 
         // shortcut: preview skips Discord's 6000-char total embed budget, upgrade if users report mismatches
         embed.append(createPreviewFields(template.Fields, tokens));
-        if (template.ShowPoster) embed.append(createPreviewElement('div', 'embed-placeholder embed-poster', 'preview-poster', 'Poster'));
-        if (template.ShowBackdrop) embed.append(createPreviewElement('div', 'embed-placeholder embed-backdrop', 'preview-backdrop', 'Backdrop'));
+        if (showPoster) embed.append(createPreviewElement('div', 'embed-placeholder embed-poster', 'preview-poster', 'Poster'));
+        if (showBackdrop) embed.append(createPreviewElement('div', 'embed-placeholder embed-backdrop', 'preview-backdrop', 'Backdrop'));
         embed.append(createPreviewElement('div', 'embed-footer', 'preview-footer', 'ShokoDenDen'));
         els.embedPreview.replaceChildren(embed);
       }
@@ -2014,6 +2034,7 @@
         const dirty = isTemplatesDirty();
         refreshDirtyBadge();
         if (state.busy) return;
+        applyArtworkState();
         els.templatesSaveBtn.disabled = !dirty || state.templates.rawError !== null;
         // An invalid Raw JSON edit leaves the draft unchanged, so Discard must still be offered to escape it.
         els.templatesDiscardBtn.disabled = !dirty && state.templates.rawError === null;

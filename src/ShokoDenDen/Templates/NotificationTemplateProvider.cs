@@ -22,6 +22,7 @@ public sealed class NotificationTemplateProvider
     private readonly ILogger<NotificationTemplateProvider> _logger;
     private NotificationTemplateSet? _cachedTemplates;
     private DateTime? _cachedLastWriteUtc;
+    private bool _seedFailed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="NotificationTemplateProvider"/> class using Shoko's application paths.
@@ -65,7 +66,15 @@ public sealed class NotificationTemplateProvider
         lock (_sync)
         {
             if (!File.Exists(TemplatesFilePath))
-                return WriteDefaultsAndCache(preserveExistingCacheOnFailure: false);
+            {
+                // A read-only folder would otherwise retry the write and log a warning on every notification.
+                if (_seedFailed)
+                    return NotificationTemplateSet.CreateDefaults();
+
+                var seeded = WriteDefaultsAndCache(preserveExistingCacheOnFailure: false, out var wrote);
+                _seedFailed = !wrote;
+                return seeded;
+            }
 
             var lastWriteUtc = File.GetLastWriteTimeUtc(TemplatesFilePath);
             if (_cachedTemplates is not null && _cachedLastWriteUtc == lastWriteUtc)
@@ -111,39 +120,27 @@ public sealed class NotificationTemplateProvider
     }
 
     /// <summary>
-    /// Validates a template set and, when valid, normalises it and atomically persists it to <c>templates.json</c>.
+    /// Normalises an already validated template set (see <see cref="Validate"/>) and atomically persists it to <c>templates.json</c>.
     /// </summary>
-    /// <param name="templates">Template set to save.</param>
+    /// <param name="templates">Template set to save; callers must validate it first.</param>
     /// <param name="savedTemplates">Resulting active template set (the saved set on success, or the cached/default fallback on failure).</param>
-    /// <param name="error">Human-readable failure reason, or <c>null</c> on success.</param>
-    /// <returns><c>true</c> if the set was valid and written successfully; otherwise <c>false</c>.</returns>
-    public bool TrySaveTemplates(NotificationTemplateSet templates, out NotificationTemplateSet savedTemplates, out string? error)
+    /// <returns><c>true</c> if the set was written successfully; otherwise <c>false</c>.</returns>
+    public bool TrySaveTemplates(NotificationTemplateSet templates, out NotificationTemplateSet savedTemplates)
     {
         ArgumentNullException.ThrowIfNull(templates);
 
-        var validationErrors = Validate(templates);
         lock (_sync)
         {
-            if (validationErrors.Count > 0)
-            {
-                var first = validationErrors.First();
-                savedTemplates = _cachedTemplates ?? NotificationTemplateSet.CreateDefaults();
-                error = $"{first.Key}: {first.Value[0]}";
-                return false;
-            }
-
             var normalised = Normalize(templates);
             if (TryWriteTemplatesAtomically(normalised))
             {
                 _cachedTemplates = normalised;
                 _cachedLastWriteUtc = File.GetLastWriteTimeUtc(TemplatesFilePath);
                 savedTemplates = normalised;
-                error = null;
                 return true;
             }
 
             savedTemplates = _cachedTemplates ?? NotificationTemplateSet.CreateDefaults();
-            error = "Failed to write notification templates. Check the Shoko Server logs for details.";
             return false;
         }
     }
@@ -202,9 +199,6 @@ public sealed class NotificationTemplateProvider
 
         return errors;
     }
-
-    private NotificationTemplateSet WriteDefaultsAndCache(bool preserveExistingCacheOnFailure) =>
-        WriteDefaultsAndCache(preserveExistingCacheOnFailure, out _);
 
     private NotificationTemplateSet WriteDefaultsAndCache(bool preserveExistingCacheOnFailure, out bool wrote)
     {

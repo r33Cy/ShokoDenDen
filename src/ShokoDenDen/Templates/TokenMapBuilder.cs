@@ -104,11 +104,11 @@ public sealed partial class TokenMapBuilder
         PopulateEpisodeTokens(tokens, episodes);
         PopulateMediaAndFileTokens(tokens, video, releaseInfo);
 
-        var seriesTitle = GetToken(tokens, "series.title");
-        var seriesYear = GetToken(tokens, "series.year");
-        var episodeCode = GetToken(tokens, "episode.code");
-        var episodeTitle = GetToken(tokens, "episode.title");
-        var fileName = GetToken(tokens, "file.name");
+        var seriesTitle = tokens.GetValueOrDefault("series.title");
+        var seriesYear = tokens.GetValueOrDefault("series.year");
+        var episodeCode = tokens.GetValueOrDefault("episode.code");
+        var episodeTitle = tokens.GetValueOrDefault("episode.title");
+        var fileName = tokens.GetValueOrDefault("file.name");
 
         if (isMovie)
         {
@@ -187,7 +187,7 @@ public sealed partial class TokenMapBuilder
         var batchCount = distinctEpisodes.Count > 0 ? distinctEpisodes.Count : items.Count;
         var countText = batchCount.ToString(CultureInfo.InvariantCulture);
 
-        tokens["embed.title"] = FormatMovieHeading(GetToken(tokens, "series.title"), GetToken(tokens, "series.year"))
+        tokens["embed.title"] = FormatMovieHeading(tokens.GetValueOrDefault("series.title"), tokens.GetValueOrDefault("series.year"))
             ?? "Unknown";
         tokens["batch.count"] = countText;
         tokens["embed.status"] = batchCount == 1
@@ -230,8 +230,8 @@ public sealed partial class TokenMapBuilder
         var series = args.SeriesInfo;
         PopulateSeriesTokens(tokens, series);
 
-        var seriesTitle = GetToken(tokens, "series.title");
-        var seriesYear = GetToken(tokens, "series.year");
+        var seriesTitle = tokens.GetValueOrDefault("series.title");
+        var seriesYear = tokens.GetValueOrDefault("series.year");
         var isMovie = series?.Type == AnimeType.Movie;
 
         tokens["embed.title"] = isMovie
@@ -266,7 +266,7 @@ public sealed partial class TokenMapBuilder
         var video = args.Video;
         PopulateMediaAndFileTokens(tokens, video, args.ReleaseInfo);
 
-        tokens["embed.title"] = FirstNonEmpty(GetToken(tokens, "file.name"), GetToken(tokens, "file.ed2k")) ?? "Unknown";
+        tokens["embed.title"] = FirstNonEmpty(tokens.GetValueOrDefault("file.name"), tokens.GetValueOrDefault("file.ed2k")) ?? "Unknown";
         tokens["embed.status"] = "Manual interaction needed";
         SetIfNotEmpty(tokens, "error.message", args.Exception?.Message);
         SetIfNotEmpty(
@@ -453,14 +453,13 @@ public sealed partial class TokenMapBuilder
         IVideo? video,
         IReleaseInfo? releaseInfo)
     {
-        var primaryFile = video?.Files?.FirstOrDefault(f => f is not null && f.IsAvailable)
-            ?? video?.Files?.FirstOrDefault(f => f is not null);
+        var primaryFile = ResolvePrimaryFile(video);
         var fileName = FirstNonEmpty(primaryFile?.FileName, video?.EarliestKnownName);
         SetIfNotEmpty(tokens, "file.name", fileName);
         if (primaryFile is not null)
             SetIfNotEmpty(tokens, "file.path", FirstNonEmpty(primaryFile.RelativePath, SafeGetFilePath(primaryFile)));
 
-        var size = primaryFile?.Size > 0 ? primaryFile.Size : video?.Size ?? 0;
+        var size = ResolveFileSize(primaryFile, video);
         if (size > 0)
             tokens["file.size"] = FormatFileSize(size);
 
@@ -1056,9 +1055,6 @@ public sealed partial class TokenMapBuilder
     private static bool IsHttpUrl(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
 
-    private static string? GetToken(Dictionary<string, string?> tokens, string key) =>
-        tokens.TryGetValue(key, out var value) ? value : null;
-
     private static void SetIfNotEmpty(Dictionary<string, string?> tokens, string key, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value))
@@ -1078,6 +1074,24 @@ public sealed partial class TokenMapBuilder
 
         return null;
     }
+
+    /// <summary>
+    /// Picks the file that represents a video: the first available file, else the first file.
+    /// </summary>
+    /// <param name="video">Video whose files to inspect.</param>
+    /// <returns>The primary file, or <c>null</c> when the video has no files.</returns>
+    internal static IVideoFile? ResolvePrimaryFile(IVideo? video) =>
+        video?.Files?.FirstOrDefault(f => f is not null && f.IsAvailable)
+        ?? video?.Files?.FirstOrDefault(f => f is not null);
+
+    /// <summary>
+    /// Returns the file's size when known, else the video's size.
+    /// </summary>
+    /// <param name="file">File whose size to prefer.</param>
+    /// <param name="video">Video whose size is the fallback.</param>
+    /// <returns>Size in bytes, or <c>0</c> when neither is known.</returns>
+    internal static long ResolveFileSize(IVideoFile? file, IVideo? video) =>
+        file?.Size > 0 ? file.Size : video?.Size ?? 0;
 
     internal static string FormatFileSize(long bytes)
     {

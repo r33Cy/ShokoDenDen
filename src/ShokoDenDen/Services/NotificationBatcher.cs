@@ -118,21 +118,18 @@ public sealed class NotificationBatcher<TItem> : IDisposable
     /// <summary>
     /// Flushes all currently buffered batches immediately and waits for any in-flight timer flushes to finish.
     /// </summary>
-    /// <returns>Number of batches flushed or drained.</returns>
-    public int FlushAll()
+    public void FlushAll()
     {
         List<Batch> pending;
-        int inFlightAtEntry;
 
         lock (_sync)
         {
-            inFlightAtEntry = _inFlightEmits;
             if (_batches.Count == 0)
             {
                 while (_inFlightEmits > 0)
                     Monitor.Wait(_sync);
 
-                return inFlightAtEntry;
+                return;
             }
 
             pending = [.. _batches.Values];
@@ -151,8 +148,6 @@ public sealed class NotificationBatcher<TItem> : IDisposable
             while (_inFlightEmits > 0)
                 Monitor.Wait(_sync);
         }
-
-        return pending.Count + inFlightAtEntry;
     }
 
     /// <inheritdoc />

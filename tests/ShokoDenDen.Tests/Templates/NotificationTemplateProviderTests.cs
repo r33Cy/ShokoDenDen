@@ -339,9 +339,8 @@ public class NotificationTemplateProviderTests
             custom.EpisodeMatched.Title = "Saved: {series.title}";
             custom.SeriesAdded.Color = "#123456";
 
-            Assert.True(provider.TrySaveTemplates(custom, out var saved, out var error));
+            Assert.True(provider.TrySaveTemplates(custom, out var saved));
 
-            Assert.Null(error);
             Assert.Same(saved, provider.GetTemplates());
             Assert.Empty(Directory.GetFiles(tempDir.FullName, "*.tmp"));
 
@@ -367,7 +366,7 @@ public class NotificationTemplateProviderTests
             var custom = NotificationTemplateSet.CreateDefaults();
             custom.MovieMatched.Fields = null!;
 
-            Assert.True(provider.TrySaveTemplates(custom, out var saved, out _));
+            Assert.True(provider.TrySaveTemplates(custom, out var saved));
 
             Assert.NotNull(saved.MovieMatched.Fields);
             Assert.Empty(saved.MovieMatched.Fields);
@@ -380,50 +379,8 @@ public class NotificationTemplateProviderTests
         }
     }
 
-    [Theory]
-    [InlineData("color", "EpisodeMatched.Color")]
-    [InlineData("fields", "EpisodeMatched.Fields")]
-    [InlineData("name", "EpisodeMatched.Fields[0].Name")]
-    public void TrySaveTemplates_InvalidSet_ReturnsFalseNamesKeyAndLeavesFileUntouched(string scenario, string expectedKey)
-    {
-        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
-        try
-        {
-            var filePath = Path.Combine(tempDir.FullName, "templates.json");
-            var provider = new NotificationTemplateProvider(filePath, new CapturingLogger<NotificationTemplateProvider>());
-            provider.GetTemplates();
-            var before = File.ReadAllText(filePath);
-
-            var invalid = NotificationTemplateSet.CreateDefaults();
-            switch (scenario)
-            {
-                case "color":
-                    invalid.EpisodeMatched.Color = "not-a-colour";
-                    break;
-                case "fields":
-                    invalid.EpisodeMatched.Fields = Enumerable.Range(0, TemplateRenderer.MaxFieldCount + 1)
-                        .Select(i => new NotificationTemplateField { Name = $"N{i}", Value = "V" })
-                        .ToList();
-                    break;
-                default:
-                    invalid.EpisodeMatched.Fields[0].Name = "   ";
-                    break;
-            }
-
-            Assert.False(provider.TrySaveTemplates(invalid, out var saved, out var error));
-
-            Assert.NotNull(saved);
-            Assert.Contains(expectedKey, error);
-            Assert.Equal(before, File.ReadAllText(filePath));
-        }
-        finally
-        {
-            tempDir.Delete(recursive: true);
-        }
-    }
-
     [Fact]
-    public void TrySaveTemplates_WhenWriteFails_ReturnsFalseWithError()
+    public void TrySaveTemplates_WhenWriteFails_ReturnsFalseWithFallback()
     {
         var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
         try
@@ -432,11 +389,37 @@ public class NotificationTemplateProviderTests
             Directory.CreateDirectory(filePath);
             var provider = new NotificationTemplateProvider(filePath, new CapturingLogger<NotificationTemplateProvider>());
 
-            Assert.False(provider.TrySaveTemplates(NotificationTemplateSet.CreateDefaults(), out var saved, out var error));
+            Assert.False(provider.TrySaveTemplates(NotificationTemplateSet.CreateDefaults(), out var saved));
 
             Assert.NotNull(saved);
-            Assert.False(string.IsNullOrWhiteSpace(error));
             Assert.Empty(Directory.GetFiles(tempDir.FullName, "*.tmp"));
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GetTemplates_WhenSeedWriteFails_LogsTheWriteWarningOnlyOnce()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-templates-");
+        try
+        {
+            // A directory at the file path makes every write fail, like a read-only folder.
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            Directory.CreateDirectory(filePath);
+            var logger = new CapturingLogger<NotificationTemplateProvider>();
+            var provider = new NotificationTemplateProvider(filePath, logger);
+
+            var first = provider.GetTemplates();
+            var second = provider.GetTemplates();
+
+            Assert.Equal("{embed.title}", first.EpisodeMatched.Title);
+            Assert.Equal("{embed.title}", second.EpisodeMatched.Title);
+            Assert.Single(logger.Entries, entry =>
+                entry.Level == LogLevel.Warning
+                && entry.Message.StartsWith("Failed to write notification templates", StringComparison.Ordinal));
         }
         finally
         {

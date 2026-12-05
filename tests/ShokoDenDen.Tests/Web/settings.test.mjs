@@ -192,6 +192,7 @@ function createHarness({
     ['template-color-text', 'input', []],
     ['template-show-poster', 'input', []],
     ['template-show-backdrop', 'input', []],
+    ['template-artwork-note', 'p', ['field-desc', 'hidden']],
     ['template-fields-list', 'div', []],
     ['template-add-field-btn', 'button', ['btn-secondary']],
     ['template-field-count', 'span', []],
@@ -1337,6 +1338,43 @@ test('preview omits fields whose tokens are all empty, keeps static fields, and 
   byId.get('template-show-backdrop').dispatchEvent({ type: 'change' });
   assert.equal(byId.get('preview-poster'), undefined);
   assert.equal(byId.get('preview-backdrop'), undefined);
+});
+
+test('the Manual Interaction Needed card locks the artwork toggles, shows a note, and draws no art placeholders', async () => {
+  const response = templatesResponse();
+  response.Templates.ManualInteractionNeeded.ShowPoster = true;
+  response.Templates.ManualInteractionNeeded.ShowBackdrop = true;
+  const harness = await createLoadedTemplatesHarness({
+    onTemplatesGet: () => jsonResponse(response),
+    onTemplatesPut: body => jsonResponse({ Templates: body }),
+  });
+  const { byId } = harness;
+  const artworkLocked = () => [byId.get('template-show-poster').disabled, byId.get('template-show-backdrop').disabled];
+
+  assert.deepEqual(artworkLocked(), [false, false]);
+  assert.equal(byId.get('template-artwork-note').classList.contains('hidden'), true);
+
+  selectCard(harness, 'ManualInteractionNeeded');
+  assert.deepEqual(artworkLocked(), [true, true]);
+  assert.equal(byId.get('template-artwork-note').classList.contains('hidden'), false);
+  assert.equal(byId.get('preview-poster'), undefined);
+  assert.equal(byId.get('preview-backdrop'), undefined);
+  assert.equal(byId.get('embed-preview').children[0].classList.contains('has-poster'), false);
+
+  // The draft flags are left alone, so the saved template is not rewritten.
+  assert.equal(byId.get('template-show-poster').checked, true);
+
+  // A request finishing runs setBusy(false), which must not re-enable the locked toggles.
+  fireInput(byId.get('template-title'), 'Edited');
+  byId.get('templates-save-btn').click();
+  await harness.flush();
+  assert.deepEqual(artworkLocked(), [true, true]);
+
+  selectCard(harness, 'EpisodeMatched');
+  assert.deepEqual(artworkLocked(), [false, false]);
+  assert.equal(byId.get('template-artwork-note').classList.contains('hidden'), true);
+  assert.equal(byId.get('preview-poster').textContent, 'Poster');
+  assert.equal(byId.get('preview-backdrop').textContent, 'Backdrop');
 });
 
 test('preview author follows the Instance Name input and defaults to ShokoDenDen', async () => {

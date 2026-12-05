@@ -1,6 +1,6 @@
 # ADR-0005: Episode Batching and In-UI Template Editor
 
-- **Status**: Accepted (extends [ADR-0001](0001-non-blocking-event-subscriber.md), [ADR-0003](0003-declarative-notification-templates-and-local-artwork.md), and amends [ADR-0004](0004-embedded-plugin-configuration-view.md))
+- **Status**: Accepted (extends [ADR-0001](0001-non-blocking-event-subscriber.md), [ADR-0003](0003-declarative-notification-templates-and-local-artwork.md), and amends [ADR-0004](0004-embedded-plugin-configuration-view.md); amended by [ADR-0006](0006-announce-automatic-matches-from-search-completed.md))
 - **Date**: 2026-12-04
 
 ## Context
