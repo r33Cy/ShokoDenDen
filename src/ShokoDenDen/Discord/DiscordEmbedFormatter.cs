@@ -192,10 +192,10 @@ public static class DiscordEmbedFormatter
         e.Video?.Files?.FirstOrDefault(file => file is not null && file.ID != e.File?.ID);
 
     /// <summary>
-    /// Formats a debounced batch of video file events of one type, or of failed release matches
-    /// (<c>SearchCompleted</c>), as a compact summary card.
+    /// Formats a debounced batch of video file events of one type, failed release matches
+    /// (<c>SearchCompleted</c>), or release deletions (<c>ReleaseDeleted</c>), as a compact summary card.
     /// </summary>
-    /// <param name="eventName">Batch event name (for example <c>VideoFileHashed</c> or <c>SearchCompleted</c>).</param>
+    /// <param name="eventName">Batch event name (for example <c>VideoFileHashed</c>, <c>SearchCompleted</c> or <c>ReleaseDeleted</c>).</param>
     /// <param name="items">Batched file snapshots; the <c>Files</c> field lists their names alphabetically.</param>
     /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
     /// <returns>Notification envelope with empty attachments.</returns>
@@ -218,6 +218,7 @@ public static class DiscordEmbedFormatter
             nameof(IVideoService.VideoFileDeleted) => ("Video Files Deleted", ColorRed),
             DuplicateFileRemovedEventName => ("Duplicate Files Removed", ColorBlue),
             nameof(IVideoReleaseService.SearchCompleted) => ("Manual Interaction Needed", ColorOrange),
+            nameof(IVideoReleaseService.ReleaseDeleted) => ("Releases Deleted", ColorOrange),
             _ => throw new ArgumentOutOfRangeException(nameof(eventName), eventName, "Not a video file event."),
         };
 

@@ -1357,6 +1357,61 @@ public class EventSubscriberServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ReleaseDeleted_WhenBatchingEnabled_BatchesIntoOneCompactCard()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = new ShokoDenDenConfiguration
+        {
+            DiscordWebhookUrl = ValidWebhookUrl,
+            EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { ReleaseDeleted = true },
+            Batching = FileBatching(minimumBatchSize: 2),
+        };
+        var (_, releaseProxy, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            foreach (var fileName in new[] { "Show - 03.mkv", "Show - 01.mkv", "Show - 02.mkv" })
+            {
+                releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseDeleted), new VideoReleaseDeletedEventArgs
+                {
+                    Video = StubWith<IVideo>(new Dictionary<string, object?>
+                    {
+                        [nameof(IVideo.EarliestKnownName)] = fileName,
+                    }),
+                    ReleaseInfo = Stub<IReleaseInfo>(),
+                    NewReleaseInfo = null,
+                });
+            }
+
+            // A direct replacement is skipped before it can reach the batcher.
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseDeleted), new VideoReleaseDeletedEventArgs
+            {
+                Video = StubWith<IVideo>(new Dictionary<string, object?>
+                {
+                    [nameof(IVideo.EarliestKnownName)] = "Replaced.mkv",
+                }),
+                ReleaseInfo = Stub<IReleaseInfo>(),
+                NewReleaseInfo = Stub<IReleaseInfo>(),
+            });
+
+            Assert.Empty(httpHandler.Deliveries);
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var delivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("Releases Deleted (3)", delivery.Title);
+            Assert.Equal("Show - 01.mkv\nShow - 02.mkv\nShow - 03.mkv", delivery.FilesFieldValue);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task SearchCompleted_WhenFailedBelowMinimumBatchSize_EmitsOriginalTemplatedCard()
     {
         var fakeTime = new FakeTimeProvider();

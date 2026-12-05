@@ -354,14 +354,14 @@ public sealed class EventSubscriberService : BackgroundService
             args => args.SeriesInfo is IShokoSeries);
 
     // Direct replacements (NewReleaseInfo set) are skipped because Shoko raises ReleaseSaved next; other clears (e.g. AniDB refresh, purges) still notify.
-    // shortcut: bulk release purges enqueue one notification each and can fill the 256-slot channel; route through NotificationBatcher if users report floods.
     private void OnReleaseDeleted(object? sender, VideoReleaseDeletedEventArgs e) =>
         TryEnqueue(
             nameof(IVideoReleaseService.ReleaseDeleted),
             e,
             c => c.ReleaseDeleted,
             (args, config) => DiscordEmbedFormatter.FormatReleaseDeleted(args, config.InstanceName),
-            args => args.NewReleaseInfo is null);
+            args => args.NewReleaseInfo is null,
+            args => (DiscordEmbedFormatter.ResolveFileName(null, args.Video) ?? args.ReleaseInfo?.OriginalFilename, args.Video?.Size ?? 0));
 
     private void OnSeriesRemoved(object? sender, SeriesInfoUpdatedEventArgs e) =>
         TryEnqueue(

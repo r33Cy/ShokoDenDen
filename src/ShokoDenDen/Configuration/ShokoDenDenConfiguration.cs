@@ -55,7 +55,7 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
     /// </summary>
     [Display(
         Name = "Episode Batching",
-        Description = "Debounce bursts of matched episodes (per series) and video file events (per event type) into single summary notifications.")]
+        Description = "Debounce bursts of matched episodes (per series) and of video file events, failed matches, and release deletions (per event type) into summary notifications.")]
     public BatchingConfiguration Batching { get; set; } = new();
 
     /// <inheritdoc />
@@ -265,7 +265,7 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         /// </summary>
         [Display(
             Name = "Enable Episode Batching",
-            Description = "Combine bursts of matched episodes and video file events into summary embeds.")]
+            Description = "Combine bursts of matched episodes, video file events, failed matches, and release deletions into summary embeds.")]
         public bool Enabled { get; set; } = false;
 
         /// <summary>

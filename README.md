@@ -16,7 +16,7 @@ ShokoDenDen places incoming library events into a bounded `256`-item channel and
 
 Matched episodes, matched movies, batched episodes, newly added series, and failed matches (Manual Interaction Needed) each have their own layout in `templates.json`. Poster and backdrop artwork uses Shoko's remote HTTPS image URLs when available (so Discord mobile shows text notifications instead of "Sent an image") and falls back to `multipart/form-data` uploads for local-only artwork, falling back to plain JSON if an upload fails. When you edit card titles, descriptions, colours, artwork toggles, or `{token}` fields in `templates.json`, the plugin reloads them on the next notification with no restart needed.
 
-Batching is off by default. Turn it on and episodes matched for the same series within a short window are rolled into one summary card with the episode range, total size, release groups, and qualities, so a season import doesn't post one embed per file. Video file events (detected, hashed, relocated, deleted) and failed matches are rolled up the same way, one card per event type listing the file names in alphabetical order.
+Batching is off by default. Turn it on and episodes matched for the same series within a short window are rolled into one summary card with the episode range, total size, release groups, and qualities, so a season import doesn't post one embed per file. Video file events (detected, hashed, relocated, deleted), failed matches, and release deletions are rolled up the same way, one card per event type listing the file names in alphabetical order.
 
 You can configure the plugin inside Shoko Server Web UI, where the webhook URL stays masked and buttons let you send a test card or reset templates to defaults. A Templates tab lets you edit every card visually or as raw JSON and shows a live Discord preview as you type.
 
@@ -34,7 +34,7 @@ You can configure the plugin inside Shoko Server Web UI, where the webhook URL s
 | `VideoFileRelocated` | `IVideoService.VideoFileRelocated` | Disabled | Compact file embed |
 | `VideoFileDeleted` | `IVideoService.VideoFileDeleted` | Disabled | Compact file embed (Duplicate File Removed when another copy stays in the library) |
 
-With Episode Batching enabled (see Configuration below), matched episodes arrive as Episodes Batched cards and the four video file events and failed matches arrive as summary cards such as "Video Files Hashed (5)" or "Manual Interaction Needed (3)". A single failed match below Minimum Batch Size still uses your Manual Interaction Needed template; the summary card has a fixed layout. When Shoko deletes a file because another copy of it is already in the library (for example, with automatic duplicate removal on import), the card says Duplicate File Removed and names the copy that was kept. Those are batched apart from real deletes. Movies, release deletions, and series added or removed are never batched.
+With Episode Batching enabled (see Configuration below), matched episodes arrive as Episodes Batched cards and the four video file events, failed matches, and release deletions arrive as summary cards such as "Video Files Hashed (5)", "Manual Interaction Needed (3)", or "Releases Deleted (10)". A single failed match below Minimum Batch Size still uses your Manual Interaction Needed template; the summary card has a fixed layout. When Shoko deletes a file because another copy of it is already in the library (for example, with automatic duplicate removal on import), the card says Duplicate File Removed and names the copy that was kept. Those are batched apart from real deletes. Deleting a series with its files sends one Releases Deleted card instead of one card per file. Movies and series added or removed are never batched.
 
 ShokoDenDen sends a matched card only after Shoko has decided to keep the file, so a file that Shoko's automatic delete on import removes gets no card. If Shoko saves a release again for a file it already had (for example to fill in missing audio languages), you won't get a second card.
 
@@ -58,9 +58,29 @@ ShokoDenDen populates whichever fields Shoko has metadata for and omits any empt
 | --- | --- |
 | ![Video file relocated](assets/samples/video-file-relocated.png) | ![Video file deleted](assets/samples/video-file-deleted.png) |
 
+### 🗂️ Batched cards
+
+With Episode Batching on, events that arrive close together are rolled into one summary card.
+
+| Video files detected | Video files hashed |
+| --- | --- |
+| ![Batched video files detected](assets/samples/video-file-detected-batch.png) | ![Batched video files hashed](assets/samples/video-file-hashed-batch.png) |
+
+| Episodes matched |
+| --- |
+| ![Batched episodes matched](assets/samples/episode-matched-batch.png) |
+
+| Video files relocated | Video files deleted |
+| --- | --- |
+| ![Batched video files relocated](assets/samples/video-file-relocated-batched.png) | ![Batched video files deleted](assets/samples/video-file-deleted-batch.png) |
+
+| Duplicate files removed |
+| --- |
+| ![Batched duplicate files removed](assets/samples/duplicate-video-file-deleted-batch.png) |
+
 ## 📦 Installation
 
-ShokoDenDen requires Shoko Server v6. You can install it directly inside Shoko Web UI using the plugin repository manifest, or manually copy the DLL into Shoko Server's `plugins` folder.
+ShokoDenDen requires Shoko Server 6.0.1 or later. Shoko Server 6.0.0 won't load it or offer it as an update, so update Shoko first. You can install it directly inside Shoko Web UI using the plugin repository manifest, or manually copy the DLL into Shoko Server's `plugins` folder.
 
 ### Install via Plugin Management (Recommended)
 
@@ -113,13 +133,19 @@ On Windows, you can run `powershell -ExecutionPolicy Bypass -File scripts\build.
 
 Once ShokoDenDen is enabled in Plugin Management, open Settings in Shoko Server Web UI, look under Plugins for ShokoDenDen, and select Settings (you can also open the embedded page in a new browser tab).
 
-![ShokoDenDen Settings in Shoko Web UI](assets/samples/settings.png)
+![Discord Webhook settings in ShokoDenDen](assets/samples/settings-discord.png)
 
 - Discord Webhook URL accepts an HTTPS webhook URL from `discord.com`, `discordapp.com`, `ptb.discord.com`, or `canary.discord.com`. Shoko Server masks the stored value in the UI, and saves reject non-empty URLs that do not match an HTTPS Discord webhook endpoint while allowing blank values.
 - Shoko Web UI Base URL sets the optional base address of your Shoko Web UI (such as `https://shoko.example.com` or `http://10.0.0.32:8111/webui`) so embed titles link back to Shoko. Non-empty values must be valid HTTP or HTTPS URLs, and trailing `/webui` segments are handled without doubling.
 - Instance Name sets an optional author label at the top of embeds and defaults to `ShokoDenDen`.
+
+![Enabled Events settings in ShokoDenDen](assets/samples/settings-enabled-events.png)
+
 - Enabled Events toggles which Shoko Server events send notifications.
-- Episode Batching rolls matched episodes for the same series into one Episodes Batched card, and each type of video file event into one summary card. It's off by default.
+
+![Episode Batching settings in ShokoDenDen](assets/samples/settings-episode-batching.png)
+
+- Episode Batching rolls matched episodes for the same series into one Episodes Batched card, and video file events, failed matches, and release deletions into one summary card per event type. It's off by default.
   - Debounce Window (`5` to `300` seconds, default `30`) is how long to wait for another episode of the same series, or another file event of the same type. Each new arrival restarts the wait.
   - Max Wait (`5` to `600` seconds, default `120`) is the longest a batch can stay open, counted from its first item. It can't be shorter than the debounce window.
   - Minimum Batch Size (`2` to `50`, default `2`): batches smaller than this are sent as the normal single cards.
@@ -136,6 +162,14 @@ The Templates tab edits `templates.json` without leaving Shoko Web UI. You'll ne
 - The Token Reference lists every `{token}` by category. Click one to insert it at the cursor in the last template input you edited, or to copy it if you haven't picked an input yet.
 - The Live Preview redraws the card on every edit using realistic sample values and your Instance Name, and hides fields whose tokens would come out empty, as the real notification does.
 - Save Templates checks colours and fields before writing the file, Discard Changes reverts unsaved edits, and Reset Templates to Defaults restores the built-in layouts after you confirm. Resetting overwrites all your custom cards.
+
+| Visual editor | Raw JSON |
+| --- | --- |
+| ![Visual template editor](assets/samples/setting-template-edit-visual-1.png)<br>![Visual template editor field list](assets/samples/setting-template-edit-visual-2.png) | ![Raw JSON template editor](assets/samples/setting-template-edit-json.png) |
+
+| Token Reference | Live Preview |
+| --- | --- |
+| ![Token Reference](assets/samples/setting-template-token-reference.png) | ![Live Preview](assets/samples/setting-template-live-preview.png) |
 
 ## 🎨 Custom templates
 

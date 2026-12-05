@@ -794,6 +794,7 @@ public class DiscordEmbedFormatterTests
     [InlineData("VideoFileRelocated", "Video Files Relocated (3)", 0xFEE75C)]
     [InlineData("VideoFileDeleted", "Video Files Deleted (3)", 0xED4245)]
     [InlineData("SearchCompleted", "Manual Interaction Needed (3)", 0xE67E22)]
+    [InlineData("ReleaseDeleted", "Releases Deleted (3)", 0xE67E22)]
     public void FormatVideoFilesBatched_UsesPluralTitleCountAndSingleCardColour(string eventName, string expectedTitle, int expectedColour)
     {
         var items = CreateFileItems(eventName, 3);
