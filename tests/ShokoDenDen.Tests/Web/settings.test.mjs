@@ -402,7 +402,7 @@ function defaultConfig() {
     ShokoWebUiBaseUrl: null,
     InstanceName: 'Home Shoko',
     EnabledEvents: { ReleaseSaved: true },
-    Batching: { Enabled: false, WindowSeconds: 15, MaxWaitSeconds: 60, MinimumBatchSize: 2 },
+    Batching: { Enabled: false, WindowSeconds: 30, MaxWaitSeconds: 120, MinimumBatchSize: 2 },
   };
 }
 
@@ -800,6 +800,16 @@ test('saving settings round-trips the ReleaseDeleted and SeriesRemoved EnabledEv
   assert.equal(savedPayloads[0].EnabledEvents.ReleaseDeleted, true);
   assert.equal(savedPayloads[0].EnabledEvents.SeriesRemoved, true);
   assert.equal(savedPayloads[0].EnabledEvents.ReleaseSaved, true);
+});
+
+test('batching inputs fall back to the 30 / 120 second server defaults when the config omits Batching', async () => {
+  const config = defaultConfig();
+  delete config.Batching;
+  const harness = createAppHarness({ config });
+  await harness.flush();
+
+  assert.equal(harness.byId.get('batching-window').value, '30');
+  assert.equal(harness.byId.get('batching-maxwait').value, '120');
 });
 
 // Slice 1: batching inputs load, mark dirty, and save as integers.

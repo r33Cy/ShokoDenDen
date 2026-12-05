@@ -854,11 +854,99 @@ public class DiscordEmbedFormatterTests
             DiscordEmbedFormatter.FormatVideoFilesBatched("SeriesAdded", CreateFileItems("SeriesAdded", 2)));
 
     [Fact]
+    public void FormatVideoFileDeleted_WhenAnotherFileRemains_ReturnsBlueDuplicateCardWithKeptRelativePath()
+    {
+        var args = CreateDeleteArgs(
+            removed: StubFile(id: 1, fileName: "dup.mkv", relativePath: "Drop/dup.mkv", size: 1_048_576L),
+            remaining: StubFile(id: 2, fileName: "orig.mkv", relativePath: "Show/orig.mkv"));
+
+        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args).Payload.Embeds!);
+
+        Assert.Equal("Duplicate File Removed", embed.Title);
+        Assert.Equal(0x5865F2, embed.Color);
+        AssertField(embed, "File", "dup.mkv");
+        AssertField(embed, "Kept", "Show/orig.mkv");
+        AssertField(embed, "Size", TokenMapBuilder.FormatFileSize(1_048_576L), expectedInline: true);
+    }
+
+    [Fact]
+    public void FormatVideoFileDeleted_WhenKeptCopyHasNoRelativePath_FallsBackToFileName()
+    {
+        var args = CreateDeleteArgs(
+            removed: StubFile(id: 1, fileName: "dup.mkv"),
+            remaining: StubFile(id: 2, fileName: "orig.mkv", relativePath: "  "));
+
+        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args).Payload.Embeds!);
+
+        AssertField(embed, "Kept", "orig.mkv");
+        Assert.DoesNotContain(embed.Fields!, f => f.Name == "Size");
+    }
+
+    [Fact]
+    public void FormatVideoFileDeleted_WhenOnlyTheRemovedFileIsListed_StaysRedDeleteCard()
+    {
+        var removed = StubFile(id: 1, fileName: "last.mkv");
+        var args = CreateDeleteArgs(removed, remaining: removed);
+
+        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args).Payload.Embeds!);
+
+        Assert.Equal("Video File Deleted", embed.Title);
+        Assert.Equal(0xED4245, embed.Color);
+        Assert.DoesNotContain(embed.Fields!, f => f.Name == "Kept");
+    }
+
+    [Theory]
+    [InlineData(1, "Duplicate Files Removed (1)", "1 original still in the library")]
+    [InlineData(3, "Duplicate Files Removed (3)", "3 originals still in the library")]
+    public void FormatVideoFilesBatched_ForDuplicates_ReturnsBlueCardWithKeptCount(int count, string expectedTitle, string expectedKept)
+    {
+        var items = CreateFileItems(DiscordEmbedFormatter.DuplicateFileRemovedEventName, count);
+
+        var embed = Assert.Single(DiscordEmbedFormatter
+            .FormatVideoFilesBatched(DiscordEmbedFormatter.DuplicateFileRemovedEventName, items)
+            .Payload.Embeds!);
+
+        Assert.Equal(expectedTitle, embed.Title);
+        Assert.Equal(0x5865F2, embed.Color);
+        AssertField(embed, "Kept", expectedKept, expectedInline: false);
+        Assert.Equal(["Files", "Kept"], embed.Fields!.Select(f => f.Name));
+    }
+
+    [Fact]
+    public void FormatVideoFilesBatched_ForRealDeletes_OmitsKeptField()
+    {
+        var embed = Assert.Single(DiscordEmbedFormatter
+            .FormatVideoFilesBatched("VideoFileDeleted", CreateFileItems("VideoFileDeleted", 2))
+            .Payload.Embeds!);
+
+        Assert.DoesNotContain(embed.Fields!, f => f.Name == "Kept");
+    }
+
+    [Fact]
     public void FormatVideoFilesBatched_WhenItemsNullOrEmpty_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", null!));
         Assert.Throws<ArgumentException>(() => DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", []));
     }
+
+    private static IVideoFile StubFile(int id, string fileName, string? relativePath = null, long size = 0L) =>
+        Stub<IVideoFile>(new Dictionary<string, object?>
+        {
+            [nameof(IVideoFile.ID)] = id,
+            [nameof(IVideoFile.FileName)] = fileName,
+            [nameof(IVideoFile.RelativePath)] = relativePath ?? string.Empty,
+            [nameof(IVideoFile.Size)] = size,
+        });
+
+    private static VideoFileEventArgs CreateDeleteArgs(IVideoFile removed, IVideoFile remaining) =>
+        new(
+            $"Drop/{removed.FileName}",
+            Stub<IManagedFolder>(),
+            removed,
+            Stub<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.Files)] = new[] { removed, remaining },
+            }));
 
     private static NotificationEnvelope SingleEnvelopeStub { get; } = new(new DiscordWebhookPayload());
 

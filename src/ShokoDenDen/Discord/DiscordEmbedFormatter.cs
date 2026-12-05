@@ -19,6 +19,12 @@ public static class DiscordEmbedFormatter
 {
     private const string DefaultInstanceName = "ShokoDenDen";
     internal const string DefaultAuthorIconUrl = "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png";
+
+    /// <summary>
+    /// Batch key for <c>VideoFileDeleted</c> events where another copy of the video remains in the library.
+    /// </summary>
+    internal const string DuplicateFileRemovedEventName = "DuplicateFileRemoved";
+
     private const int ColorGreen = 0x57F287;
     private const int ColorRed = 0xED4245;
     private const int ColorBlue = 0x5865F2;
@@ -163,10 +169,28 @@ public static class DiscordEmbedFormatter
         var fields = new List<DiscordEmbedField>();
         var fileName = ResolveFileName(e.File, e.Video, e.RelativePath);
         AddFieldIfNotEmpty(fields, "File", fileName);
-        AddPathFieldIfDistinct(fields, e.RelativePath, fileName);
 
-        return BuildEnvelope("Video File Deleted", ColorRed, instanceName, fields: fields);
+        var keptCopy = FindKeptCopy(e);
+        if (keptCopy is null)
+        {
+            AddPathFieldIfDistinct(fields, e.RelativePath, fileName);
+            return BuildEnvelope("Video File Deleted", ColorRed, instanceName, fields: fields);
+        }
+
+        AddFieldIfNotEmpty(fields, "Kept", TokenMapBuilder.FirstNonEmpty(keptCopy.RelativePath, keptCopy.FileName));
+        if (e.File?.Size > 0)
+            AddFieldIfNotEmpty(fields, "Size", TokenMapBuilder.FormatFileSize(e.File.Size), inline: true);
+
+        return BuildEnvelope("Duplicate File Removed", ColorBlue, instanceName, fields: fields);
     }
+
+    /// <summary>
+    /// Finds another file of the same video that survives a delete (Shoko raises <c>VideoFileDeleted</c> before removing the record).
+    /// </summary>
+    /// <param name="e">Video file event arguments.</param>
+    /// <returns>The first other file of the video, or <c>null</c> when the deleted file was the last copy.</returns>
+    internal static IVideoFile? FindKeptCopy(VideoFileEventArgs e) =>
+        e.Video?.Files?.FirstOrDefault(file => file is not null && file.ID != e.File?.ID);
 
     /// <summary>
     /// Formats a debounced batch of video file events of one type as a compact summary card.
@@ -192,6 +216,7 @@ public static class DiscordEmbedFormatter
             nameof(IVideoService.VideoFileHashed) => ("Video Files Hashed", ColorBlue),
             nameof(IVideoService.VideoFileRelocated) => ("Video Files Relocated", ColorYellow),
             nameof(IVideoService.VideoFileDeleted) => ("Video Files Deleted", ColorRed),
+            DuplicateFileRemovedEventName => ("Duplicate Files Removed", ColorBlue),
             _ => throw new ArgumentOutOfRangeException(nameof(eventName), eventName, "Not a video file event."),
         };
 
@@ -205,6 +230,12 @@ public static class DiscordEmbedFormatter
         var totalSize = items.Where(item => item.FileSizeBytes > 0).Sum(item => item.FileSizeBytes);
         if (totalSize > 0)
             AddFieldIfNotEmpty(fields, "Total Size", TokenMapBuilder.FormatFileSize(totalSize), inline: true);
+
+        if (eventName == DuplicateFileRemovedEventName)
+        {
+            var keptSuffix = items.Count == 1 ? "original still" : "originals still";
+            AddFieldIfNotEmpty(fields, "Kept", $"{items.Count.ToString(CultureInfo.InvariantCulture)} {keptSuffix} in the library");
+        }
 
         return BuildEnvelope(
             $"{title} ({items.Count.ToString(CultureInfo.InvariantCulture)})",

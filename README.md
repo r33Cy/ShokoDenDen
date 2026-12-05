@@ -32,9 +32,9 @@ You can configure the plugin inside Shoko Server Web UI, where the webhook URL s
 | `VideoFileDetected` | `IVideoService.VideoFileDetected` | Disabled | Compact file embed |
 | `VideoFileHashed` | `IVideoService.VideoFileHashed` (new files only) | Disabled | Compact file embed |
 | `VideoFileRelocated` | `IVideoService.VideoFileRelocated` | Disabled | Compact file embed |
-| `VideoFileDeleted` | `IVideoService.VideoFileDeleted` | Disabled | Compact file embed |
+| `VideoFileDeleted` | `IVideoService.VideoFileDeleted` | Disabled | Compact file embed (Duplicate File Removed when another copy stays in the library) |
 
-With Episode Batching enabled (see Configuration below), matched episodes arrive as Episodes Batched cards and the four video file events arrive as summary cards such as "Video Files Hashed (5)". Movies, release deletions, and series added or removed are never batched.
+With Episode Batching enabled (see Configuration below), matched episodes arrive as Episodes Batched cards and the four video file events arrive as summary cards such as "Video Files Hashed (5)". When Shoko deletes a file because another copy of it is already in the library (for example, with automatic duplicate removal on import), the card says Duplicate File Removed and names the copy that was kept. Those are batched apart from real deletes. Movies, release deletions, and series added or removed are never batched.
 
 ## 📸 Notification samples
 
@@ -118,8 +118,8 @@ Once ShokoDenDen is enabled in Plugin Management, open Settings in Shoko Server 
 - Instance Name sets an optional author label at the top of embeds and defaults to `ShokoDenDen`.
 - Enabled Events toggles which Shoko Server events send notifications.
 - Episode Batching rolls matched episodes for the same series into one Episodes Batched card, and each type of video file event into one summary card. It's off by default.
-  - Debounce Window (`5` to `300` seconds, default `15`) is how long to wait for another episode of the same series, or another file event of the same type. Each new arrival restarts the wait.
-  - Max Wait (`5` to `600` seconds, default `60`) is the longest a batch can stay open, counted from its first item. It can't be shorter than the debounce window.
+  - Debounce Window (`5` to `300` seconds, default `30`) is how long to wait for another episode of the same series, or another file event of the same type. Each new arrival restarts the wait.
+  - Max Wait (`5` to `600` seconds, default `120`) is the longest a batch can stay open, counted from its first item. It can't be shorter than the debounce window.
   - Minimum Batch Size (`2` to `50`, default `2`): batches smaller than this are sent as the normal single cards.
   - A batch is sent straight away once it reaches 50 items, and anything still waiting is sent when Shoko Server shuts down.
 - Test Webhook sends a sample Episode Matched card using your active `templates.json`, Instance Name, and Shoko Web UI Base URL.

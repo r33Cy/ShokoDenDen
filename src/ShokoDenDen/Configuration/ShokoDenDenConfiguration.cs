@@ -274,7 +274,7 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         [Display(
             Name = "Debounce Window (Seconds)",
             Description = "Wait this many seconds after the last matched episode before sending (5–300).")]
-        public int WindowSeconds { get; set; } = 15;
+        public int WindowSeconds { get; set; } = 30;
 
         /// <summary>
         /// Maximum seconds from the first matched episode in a batch before forcing a flush.
@@ -282,7 +282,7 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         [Display(
             Name = "Max Wait (Seconds)",
             Description = "Maximum seconds from the first episode before flushing (5–600, >= Debounce Window).")]
-        public int MaxWaitSeconds { get; set; } = 60;
+        public int MaxWaitSeconds { get; set; } = 120;
 
         /// <summary>
         /// Minimum number of episodes required before emitting an <c>EpisodesBatched</c> summary embed.

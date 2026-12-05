@@ -1226,6 +1226,104 @@ public class EventSubscriberServiceTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task VideoFileDeleted_WhenBatchingEnabled_BatchesDuplicateRemovalsSeparatelyFromRealDeletes()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (videoProxy, _, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var original = StubWith<IVideoFile>(new Dictionary<string, object?>
+            {
+                [nameof(IVideoFile.ID)] = 100,
+                [nameof(IVideoFile.FileName)] = "Show - 01.mkv",
+            });
+            var folder = Stub<IManagedFolder>();
+            foreach (var (id, fileName) in new[] { (1, "dup-1.mkv"), (2, "dup-2.mkv") })
+            {
+                var removed = StubWith<IVideoFile>(new Dictionary<string, object?>
+                {
+                    [nameof(IVideoFile.ID)] = id,
+                    [nameof(IVideoFile.FileName)] = fileName,
+                });
+                var video = StubWith<IVideo>(new Dictionary<string, object?>
+                {
+                    [nameof(IVideo.Files)] = new[] { removed, original },
+                });
+                videoProxy.Raise(nameof(IVideoService.VideoFileDeleted), new VideoFileEventArgs(
+                    $"Drop/{fileName}", folder, removed, video));
+            }
+
+            var lastCopy = StubWith<IVideoFile>(new Dictionary<string, object?>
+            {
+                [nameof(IVideoFile.ID)] = 3,
+                [nameof(IVideoFile.FileName)] = "gone.mkv",
+            });
+            videoProxy.Raise(nameof(IVideoService.VideoFileDeleted), new VideoFileEventArgs(
+                "Show/gone.mkv",
+                folder,
+                lastCopy,
+                StubWith<IVideo>(new Dictionary<string, object?> { [nameof(IVideo.Files)] = new[] { lastCopy } })));
+
+            Assert.Empty(httpHandler.Deliveries);
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(2);
+
+            Assert.Equivalent(
+                new[] { "Duplicate Files Removed (2)", "Video File Deleted" },
+                httpHandler.Deliveries.Select(d => d.Title).ToArray());
+            var duplicateCard = Assert.Single(httpHandler.Deliveries, d => d.Title.StartsWith("Duplicate", StringComparison.Ordinal));
+            Assert.Equal("dup-1.mkv\ndup-2.mkv", duplicateCard.FilesFieldValue);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task VideoFileDeleted_WhenBatchingDisabledAndAnotherFileRemains_SendsDuplicateCardImmediately()
+    {
+        var config = AllEventsEnabledConfig();
+        var (videoProxy, _, _, httpHandler, _, _, service) = CreateHarness(() => config);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var removed = StubWith<IVideoFile>(new Dictionary<string, object?>
+            {
+                [nameof(IVideoFile.ID)] = 1,
+                [nameof(IVideoFile.FileName)] = "dup.mkv",
+            });
+            var original = StubWith<IVideoFile>(new Dictionary<string, object?>
+            {
+                [nameof(IVideoFile.ID)] = 2,
+                [nameof(IVideoFile.FileName)] = "orig.mkv",
+            });
+            var video = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.Files)] = new[] { removed, original },
+            });
+            videoProxy.Raise(nameof(IVideoService.VideoFileDeleted), new VideoFileEventArgs(
+                "Drop/dup.mkv", Stub<IManagedFolder>(), removed, video));
+
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            Assert.Equal(["Duplicate File Removed"], httpHandler.DeliveredLabels);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
     private static ShokoDenDenConfiguration.BatchingConfiguration FileBatching(int minimumBatchSize) => new()
     {
         Enabled = true,

@@ -858,8 +858,8 @@
 
       // Numeric batching settings; `fallback` mirrors the server defaults when the loaded config omits Batching.
       const BATCHING_FIELDS = [
-        { key: 'WindowSeconds', label: 'Debounce Window (Seconds)', fallback: 15, input: document.getElementById('batching-window'), error: document.getElementById('batching-window-error') },
-        { key: 'MaxWaitSeconds', label: 'Max Wait (Seconds)', fallback: 60, input: document.getElementById('batching-maxwait'), error: document.getElementById('batching-maxwait-error') },
+        { key: 'WindowSeconds', label: 'Debounce Window (Seconds)', fallback: 30, input: document.getElementById('batching-window'), error: document.getElementById('batching-window-error') },
+        { key: 'MaxWaitSeconds', label: 'Max Wait (Seconds)', fallback: 120, input: document.getElementById('batching-maxwait'), error: document.getElementById('batching-maxwait-error') },
         { key: 'MinimumBatchSize', label: 'Minimum Batch Size', fallback: 2, input: document.getElementById('batching-minsize'), error: document.getElementById('batching-minsize-error') }
       ];
 

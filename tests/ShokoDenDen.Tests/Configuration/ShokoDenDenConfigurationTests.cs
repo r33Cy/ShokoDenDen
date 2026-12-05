@@ -51,8 +51,8 @@ public class ShokoDenDenConfigurationTests : IDisposable
         Assert.False(config.EnabledEvents.SeriesAdded);
         Assert.NotNull(config.Batching);
         Assert.False(config.Batching.Enabled);
-        Assert.Equal(15, config.Batching.WindowSeconds);
-        Assert.Equal(60, config.Batching.MaxWaitSeconds);
+        Assert.Equal(30, config.Batching.WindowSeconds);
+        Assert.Equal(120, config.Batching.MaxWaitSeconds);
         Assert.Equal(2, config.Batching.MinimumBatchSize);
     }
 
@@ -128,8 +128,8 @@ public class ShokoDenDenConfigurationTests : IDisposable
         Assert.NotNull(config);
         Assert.NotNull(config.Batching);
         Assert.False(config.Batching.Enabled);
-        Assert.Equal(15, config.Batching.WindowSeconds);
-        Assert.Equal(60, config.Batching.MaxWaitSeconds);
+        Assert.Equal(30, config.Batching.WindowSeconds);
+        Assert.Equal(120, config.Batching.MaxWaitSeconds);
         Assert.Equal(2, config.Batching.MinimumBatchSize);
         Assert.Empty(ShokoDenDenConfiguration.Validate(config, null!, null!));
     }

@@ -286,7 +286,10 @@ public sealed class EventSubscriberService : BackgroundService
             e,
             c => c.VideoFileDeleted,
             (args, config) => DiscordEmbedFormatter.FormatVideoFileDeleted(args, config.InstanceName),
-            describeForBatch: DescribeFileEvent);
+            describeForBatch: DescribeFileEvent,
+            resolveBatchKey: args => DiscordEmbedFormatter.FindKeptCopy(args) is null
+                ? nameof(IVideoService.VideoFileDeleted)
+                : DiscordEmbedFormatter.DuplicateFileRemovedEventName);
 
     private void OnSeriesAdded(object? sender, SeriesInfoUpdatedEventArgs e) =>
         TryEnqueue(
@@ -325,7 +328,8 @@ public sealed class EventSubscriberService : BackgroundService
         Func<ShokoDenDenConfiguration.EnabledEventsConfiguration, bool> isEnabled,
         Func<TArgs, ShokoDenDenConfiguration, NotificationEnvelope> format,
         Func<TArgs, bool>? shouldHandle = null,
-        Func<TArgs, (string? FileName, long FileSizeBytes)>? describeForBatch = null) where TArgs : EventArgs
+        Func<TArgs, (string? FileName, long FileSizeBytes)>? describeForBatch = null,
+        Func<TArgs, string>? resolveBatchKey = null) where TArgs : EventArgs
     {
         try
         {
@@ -336,7 +340,8 @@ public sealed class EventSubscriberService : BackgroundService
             if (describeForBatch is not null && config.Batching is { Enabled: true } batchSettings)
             {
                 var (fileName, fileSizeBytes) = describeForBatch(e!);
-                _fileBatcher.Add(new FileEventBatchItem(eventName, fileName, fileSizeBytes, envelope), batchSettings);
+                var batchKey = resolveBatchKey?.Invoke(e!) ?? eventName;
+                _fileBatcher.Add(new FileEventBatchItem(batchKey, fileName, fileSizeBytes, envelope), batchSettings);
                 return;
             }
 
