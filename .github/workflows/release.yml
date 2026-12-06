@@ -61,7 +61,7 @@ jobs:
 
       - if: steps.gate.outputs.build == 'true'
         name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.gate.outputs.tag }}
           submodules: true
@@ -69,13 +69,13 @@ jobs:
 
       - if: steps.gate.outputs.build == 'true'
         name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
       - if: steps.gate.outputs.build == 'true'
         name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
