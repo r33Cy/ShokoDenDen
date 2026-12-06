@@ -17,6 +17,24 @@
   "icon_url": "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png",
   "releases": [
     {
+      "version": "1.1.1",
+      "tag": "v1.1.1",
+      "released_at": "2026-12-06T12:42:35.8633292Z",
+      "channel": "Stable",
+      "release_notes": "A maintenance release fixing edge cases found during the v1.1 audit.\r\n\r\n## \uD83D\uDC1B Bug Fixes\r\n\r\n- Clicking a \u0060{token}\u0060 chip in the **Templates** tab after focusing the **Colour** field no longer inserts the token into the colour value.\r\n- Oversized numbers in the **Batching** settings inputs now show an inline validation error instead of being sent as scientific notation.\r\n- Truncating titles or overviews containing emoji or supplementary CJK characters no longer splits UTF-16 surrogate pairs.\r\n- \u0060EventSubscriberService\u0060 now disposes its batchers immediately after flushing on shutdown to close a late-timer race.\r\n- \u0060Release Deleted\u0060 embeds now include the relative \u0060Path\u0060 field when it differs from the file name, and duplicate-copy detection guards against a \u0060null\u0060 file entry.\r\n- Template saves handle \u0060UnauthorizedAccessException\u0060 during temporary file cleanup and clear the seed-failure state after a successful write.\r\n- Formatted batched episode numbers using \u0060CultureInfo.InvariantCulture\u0060.\r\n\r\n## \uD83D\uDCE6 Installation\r\n\r\nRequires **Shoko Server 6.0.1** or later.\r\n\r\n- **Plugin Management:** Update directly from **Settings \u2192 Plugin Management** in Shoko Web UI.\r\n- **Manual:** Download \u0060ShokoDenDen.dll\u0060 (and \u0060ShokoDenDen.dll.sha256\u0060 to verify) and copy it into your Shoko Server \u0060plugins/\u0060 folder, then restart Shoko Server.",
+      "dependencies": [],
+      "archives": [
+        {
+          "runtime": "any",
+          "abstraction": "6.0.1",
+          "url": "https://github.com/r33Cy/ShokoDenDen/releases/download/v1.1.1/ShokoDenDen-v1.1.1-any.zip",
+          "checksum": "sha256:b3a54c22c78eb115aff96e2488bb66d319bc472c833f7396b4f4b36abece0b6b",
+          "packed_size": 1297407,
+          "unpacked_size": 1565592
+        }
+      ]
+    },
+    {
       "version": "1.1.0",
       "tag": "v1.1.0",
       "released_at": "2026-12-05T12:23:26.1584586Z",
