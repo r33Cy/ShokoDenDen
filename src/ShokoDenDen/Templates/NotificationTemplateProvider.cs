@@ -134,6 +134,7 @@ public sealed class NotificationTemplateProvider
             var normalised = Normalize(templates);
             if (TryWriteTemplatesAtomically(normalised))
             {
+                _seedFailed = false;
                 _cachedTemplates = normalised;
                 _cachedLastWriteUtc = File.GetLastWriteTimeUtc(TemplatesFilePath);
                 savedTemplates = normalised;
@@ -205,6 +206,7 @@ public sealed class NotificationTemplateProvider
         var defaults = NotificationTemplateSet.CreateDefaults();
         if (TryWriteTemplatesAtomically(defaults))
         {
+            _seedFailed = false;
             _cachedTemplates = defaults;
             _cachedLastWriteUtc = File.Exists(TemplatesFilePath) ? File.GetLastWriteTimeUtc(TemplatesFilePath) : null;
             wrote = true;
@@ -270,7 +272,7 @@ public sealed class NotificationTemplateProvider
                 {
                     File.Delete(tempPath);
                 }
-                catch (IOException ex)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     _logger.LogDebug(ex, "Failed to delete temporary template file {TempPath}.", tempPath);
                 }

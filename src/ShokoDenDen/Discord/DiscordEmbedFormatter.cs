@@ -189,7 +189,9 @@ public static class DiscordEmbedFormatter
     /// <param name="e">Video file event arguments.</param>
     /// <returns>The first other file of the video, or <c>null</c> when the deleted file was the last copy.</returns>
     internal static IVideoFile? FindKeptCopy(VideoFileEventArgs e) =>
-        e.Video?.Files?.FirstOrDefault(file => file is not null && file.ID != e.File?.ID);
+        e.File is not null
+            ? e.Video?.Files?.FirstOrDefault(file => file is not null && file.ID != e.File.ID)
+            : null;
 
     /// <summary>
     /// Formats a debounced batch of video file events of one type, failed release matches
@@ -199,7 +201,7 @@ public static class DiscordEmbedFormatter
     /// <param name="items">Batched file snapshots; the <c>Files</c> field lists their names alphabetically.</param>
     /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
     /// <returns>Notification envelope with empty attachments.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="eventName"/> is not a video file event.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="eventName"/> is not a supported batched event name.</exception>
     public static NotificationEnvelope FormatVideoFilesBatched(
         string eventName,
         IReadOnlyList<FileEventBatchItem> items,
@@ -219,7 +221,7 @@ public static class DiscordEmbedFormatter
             DuplicateFileRemovedEventName => ("Duplicate Files Removed", ColorBlue),
             nameof(IVideoReleaseService.SearchCompleted) => ("Manual Interaction Needed", ColorOrange),
             nameof(IVideoReleaseService.ReleaseDeleted) => ("Releases Deleted", ColorOrange),
-            _ => throw new ArgumentOutOfRangeException(nameof(eventName), eventName, "Not a video file event."),
+            _ => throw new ArgumentOutOfRangeException(nameof(eventName), eventName, "Unsupported batched event name."),
         };
 
         var fields = new List<DiscordEmbedField>();
@@ -291,7 +293,10 @@ public static class DiscordEmbedFormatter
         ArgumentNullException.ThrowIfNull(e);
 
         var fields = new List<DiscordEmbedField>();
-        AddFieldIfNotEmpty(fields, "File", ResolveFileName(null, e.Video) ?? e.ReleaseInfo?.OriginalFilename);
+        var primaryFile = TokenMapBuilder.ResolvePrimaryFile(e.Video);
+        var fileName = ResolveFileName(primaryFile, e.Video) ?? e.ReleaseInfo?.OriginalFilename;
+        AddFieldIfNotEmpty(fields, "File", fileName);
+        AddPathFieldIfDistinct(fields, primaryFile?.RelativePath, fileName);
         AddFieldIfNotEmpty(fields, "ED2K", e.Video?.ED2K, inline: true);
         if (e.Video?.Size > 0)
             AddFieldIfNotEmpty(fields, "Size", TokenMapBuilder.FormatFileSize(e.Video.Size), inline: true);

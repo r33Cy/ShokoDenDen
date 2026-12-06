@@ -138,6 +138,8 @@ public sealed class EventSubscriberService : BackgroundService
 
         _episodeBatcher.FlushAll();
         _fileBatcher.FlushAll();
+        _episodeBatcher.Dispose();
+        _fileBatcher.Dispose();
         _channel.Writer.TryComplete();
 
         if (ExecuteTask is not null)

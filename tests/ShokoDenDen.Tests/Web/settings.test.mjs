@@ -1823,3 +1823,33 @@ test('a malformed template in the GET response is reported instead of being load
   assert.deepEqual(bannerLines(harness.byId), ['Error', 'Movie Matched: Fields[0] needs a text Name and Value.']);
   assert.equal(harness.byId.get('templates-save-btn').disabled, true);
 });
+
+test('token chips do not insert into the Colour field and fall back to clipboard instead', async () => {
+  const copied = [];
+  const harness = await createLoadedTemplatesHarness({
+    navigator: { clipboard: { writeText: async text => { copied.push(text); } } },
+  });
+  const { byId } = harness;
+
+  const colourInput = byId.get('template-color-text');
+  colourInput.focus();
+  byId.get('token-chip-series.title').click();
+  await harness.flush();
+
+  assert.equal(colourInput.value, '#57F287');
+  assert.deepEqual(copied, ['{series.title}']);
+});
+
+test('Int32-overflowing batching input is blocked client-side without sending PUT', async () => {
+  const harness = createAppHarness();
+  await harness.flush();
+  const { byId } = harness;
+
+  fireInput(byId.get('batching-window'), '99999999999999999999');
+  byId.get('settings-form').dispatchEvent({ type: 'submit' });
+  await harness.flush();
+
+  assert.equal(harness.requests.some(request => request.method === 'PUT'), false);
+  assert.equal(byId.get('batching-window-error').textContent, 'Enter a whole number.');
+  assert.equal(byId.get('status-banner').classList.contains('theme-danger'), true);
+});

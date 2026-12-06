@@ -258,6 +258,19 @@ public class TemplateRendererTests
         Assert.All(tightEmbed.Fields, f => Assert.False(string.IsNullOrWhiteSpace(f.Value)));
     }
 
+    [Fact]
+    public void Truncate_SurrogatePairAtBoundary_DoesNotEmitUnpairedHighSurrogate()
+    {
+        // 6 ASCII chars + 2-char emoji ("🔥" at indices 6..7) + trailing chars = 11 chars; maxLength=10 -> cut=7 hits mid-emoji.
+        var input = "abcdef\U0001F525xyz";
+
+        var result = TemplateRenderer.Truncate(input, 10);
+
+        Assert.Equal("abcdef...", result);
+        Assert.True(result.Length <= 10);
+        Assert.False(char.IsHighSurrogate(result[^4]));
+    }
+
     private static int CalculateTotalEmbedChars(DiscordEmbed embed)
     {
         var total = (embed.Title?.Length ?? 0)

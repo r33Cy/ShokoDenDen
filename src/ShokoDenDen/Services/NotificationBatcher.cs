@@ -26,7 +26,7 @@ public sealed class NotificationBatcher<TItem> : IDisposable
     private bool _disposed;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="NotificationBatcher{TItem}"/> class.
+    /// Initialises a new instance of the <see cref="NotificationBatcher{TItem}"/> class.
     /// </summary>
     /// <param name="emit">Callback invoked outside locks to emit each resulting <see cref="NotificationEnvelope"/>.</param>
     /// <param name="formatBatch">Formatter invoked when a batch reaches <c>MinimumBatchSize</c>.</param>

@@ -476,6 +476,39 @@ public class NotificationTemplateProviderTests
         Assert.Empty(NotificationTemplateProvider.Validate(set));
     }
 
+    [Fact]
+    public void TrySaveTemplates_AfterInitialSeedFailure_ClearsSeedFailedFlag()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-seed-reset-");
+        try
+        {
+            // Point at a path whose parent is an existing file so the first seed fails with IOException.
+            var blockingFile = Path.Combine(tempDir.FullName, "blocker");
+            File.WriteAllText(blockingFile, "not a directory");
+            var blockedPath = Path.Combine(blockingFile, "templates.json");
+
+            var provider = new NotificationTemplateProvider(blockedPath, new CapturingLogger<NotificationTemplateProvider>());
+            _ = provider.GetTemplates();
+
+            // Remove the blocking file and create a writable directory at the same path.
+            File.Delete(blockingFile);
+            Directory.CreateDirectory(blockingFile);
+
+            // While _seedFailed is true, GetTemplates alone stays in fallback mode; TrySaveTemplates must clear it.
+            Assert.True(provider.TrySaveTemplates(NotificationTemplateSet.CreateDefaults(), out _));
+            Assert.True(File.Exists(blockedPath));
+
+            // Deleting the file afterwards should allow GetTemplates to auto-seed again.
+            File.Delete(blockedPath);
+            _ = provider.GetTemplates();
+            Assert.True(File.Exists(blockedPath));
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
     private sealed class StubApplicationPaths(string configurationsPath) : IApplicationPaths
     {
         public string ApplicationPath => configurationsPath;

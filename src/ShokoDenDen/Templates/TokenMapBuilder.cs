@@ -883,7 +883,7 @@ public sealed partial class TokenMapBuilder
         {
             var prefix = group.Meta.Prefix;
             var numbers = group.Group.Select(e => e.Number).Distinct().OrderBy(n => n).ToList();
-            parts.Add(FormatNumberRuns(numbers, n => $"{prefix}{n:D2}"));
+            parts.Add(FormatNumberRuns(numbers, n => string.Create(CultureInfo.InvariantCulture, $"{prefix}{n:D2}")));
         }
 
         return string.Join(", ", parts);
@@ -919,6 +919,8 @@ public sealed partial class TokenMapBuilder
         var maxBody = OverviewMaxLength - 3;
         var lastSpace = normalised.LastIndexOf(' ', maxBody);
         var cutIndex = lastSpace > maxBody / 2 ? lastSpace : maxBody;
+        if (cutIndex > 0 && char.IsHighSurrogate(normalised[cutIndex - 1]))
+            cutIndex--;
         var body = normalised[..cutIndex].TrimEnd();
         return string.Concat(body, "...");
     }

@@ -184,7 +184,31 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("Release Deleted", embed.Title);
         AssertField(embed, "File", "[Group] Original.mkv");
         AssertField(embed, "Provider", "AniDB", expectedInline: true);
-        Assert.DoesNotContain(embed.Fields!, f => f.Name is "ED2K" or "Size");
+        Assert.DoesNotContain(embed.Fields!, f => f.Name is "Path" or "ED2K" or "Size");
+    }
+
+    [Fact]
+    public void FormatReleaseDeleted_WithDistinctRelativePath_IncludesPathFieldAndOmitsWhenEqual()
+    {
+        var nestedFile = StubFile(id: 1, fileName: "ep01.mkv", relativePath: "Anime/Show/ep01.mkv");
+        var nestedVideo = Stub<IVideo>(new Dictionary<string, object?>
+        {
+            [nameof(IVideo.Files)] = new[] { nestedFile },
+        });
+        var nestedEmbed = Assert.Single(DiscordEmbedFormatter.FormatReleaseDeleted(
+            new VideoReleaseDeletedEventArgs { Video = nestedVideo, ReleaseInfo = Stub<IReleaseInfo>(), NewReleaseInfo = null }).Payload.Embeds!);
+        AssertField(nestedEmbed, "File", "ep01.mkv");
+        AssertField(nestedEmbed, "Path", "Anime/Show/ep01.mkv");
+
+        var rootFile = StubFile(id: 2, fileName: "ep02.mkv", relativePath: "ep02.mkv");
+        var rootVideo = Stub<IVideo>(new Dictionary<string, object?>
+        {
+            [nameof(IVideo.Files)] = new[] { rootFile },
+        });
+        var rootEmbed = Assert.Single(DiscordEmbedFormatter.FormatReleaseDeleted(
+            new VideoReleaseDeletedEventArgs { Video = rootVideo, ReleaseInfo = Stub<IReleaseInfo>(), NewReleaseInfo = null }).Payload.Embeds!);
+        AssertField(rootEmbed, "File", "ep02.mkv");
+        Assert.DoesNotContain(rootEmbed.Fields!, f => f.Name == "Path");
     }
 
     [Fact]
@@ -897,6 +921,21 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("Video File Deleted", embed.Title);
         Assert.Equal(0xED4245, embed.Color);
         Assert.DoesNotContain(embed.Fields!, f => f.Name == "Kept");
+    }
+
+    [Fact]
+    public void FindKeptCopy_WhenDeletedFileIsNull_ReturnsNull()
+    {
+        var args = (VideoFileEventArgs)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(VideoFileEventArgs));
+        var video = Stub<IVideo>(new Dictionary<string, object?>
+        {
+            [nameof(IVideo.Files)] = new[] { StubFile(id: 2, fileName: "orig.mkv") },
+        });
+        typeof(VideoFileEventArgs)
+            .GetField($"<{nameof(VideoFileEventArgs.Video)}>k__BackingField", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(args, video);
+
+        Assert.Null(DiscordEmbedFormatter.FindKeptCopy(args));
     }
 
     [Theory]

@@ -11,7 +11,7 @@ using ShokoDenDen.Templates;
 namespace ShokoDenDen.Web;
 
 /// <summary>
-/// Maps the embedded HTML configuration view endpoint for ShokoDenDen.
+/// Maps the embedded HTML configuration view and admin-authorised template API endpoints for ShokoDenDen.
 /// </summary>
 internal static class SettingsPageEndpoints
 {
@@ -63,7 +63,7 @@ internal static class SettingsPageEndpoints
     internal static string HtmlContent => CachedHtml.Value;
 
     /// <summary>
-    /// Registers the embedded Settings page route on the Shoko Server request pipeline.
+    /// Registers the embedded Settings page and admin-authorised Templates API routes on the Shoko Server request pipeline.
     /// </summary>
     /// <param name="application">Application builder supplied by Shoko Server.</param>
     internal static void Map(IApplicationBuilder application)

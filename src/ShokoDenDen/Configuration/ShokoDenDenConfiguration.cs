@@ -51,7 +51,7 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
     public EnabledEventsConfiguration EnabledEvents { get; set; } = new();
 
     /// <summary>
-    /// Controls per-series debounced batching for matched episode notifications.
+    /// Controls per-series debounced batching for matched episodes and per-event-type batching for file, failed-match, and release-deletion notifications.
     /// </summary>
     [Display(
         Name = "Episode Batching",
@@ -261,7 +261,7 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
     public class BatchingConfiguration
     {
         /// <summary>
-        /// Enable per-series debounced batching for non-movie episode matches.
+        /// Enable debounced batching for matched episodes (per series) and for video file events, failed matches, and release deletions (per event type).
         /// </summary>
         [Display(
             Name = "Enable Episode Batching",

@@ -742,6 +742,7 @@
       const SECRET_SENTINEL_PREFIX = '***SECRET-UNCHANGED';
       const SETTINGS_MARKER = '/Plugin/ShokoDenDen/Settings';
       const WHOLE_NUMBER_PATTERN = /^\d+$/;
+      const MAX_INT32 = 2147483647;
       const TEMPLATES_PATH = '/Plugin/ShokoDenDen/Templates';
       const TEMPLATE_CARDS = [
         { key: 'EpisodeMatched', label: 'Episode Matched' },
@@ -1143,12 +1144,18 @@
         return payload;
       }
 
+      function isWholeNumberInInt32Range(text) {
+        if (!WHOLE_NUMBER_PATTERN.test(text)) return false;
+        const value = Number(text);
+        return Number.isSafeInteger(value) && value <= MAX_INT32;
+      }
+
       /** Reads the batching controls; non-integer text is kept verbatim so dirty tracking works and save-time validation can reject it. */
       function buildBatchingPayload() {
         const batching = { Enabled: els.batchingEnabled.checked };
         for (const field of BATCHING_FIELDS) {
           const text = field.input.value.trim();
-          batching[field.key] = WHOLE_NUMBER_PATTERN.test(text) ? Number(text) : text;
+          batching[field.key] = isWholeNumberInInt32Range(text) ? Number(text) : text;
         }
         return batching;
       }
@@ -1355,7 +1362,7 @@
       function validateBatchingInputs() {
         const lines = [];
         for (const field of BATCHING_FIELDS) {
-          if (WHOLE_NUMBER_PATTERN.test(field.input.value.trim())) continue;
+          if (isWholeNumberInInt32Range(field.input.value.trim())) continue;
           field.error.textContent = 'Enter a whole number.';
           field.error.classList.remove('hidden');
           lines.push(`${field.label}: Enter a whole number.`);
@@ -2105,7 +2112,7 @@
         els.templateModeRawBtn.addEventListener('click', () => setEditorMode('raw'));
         els.templateRawJson.addEventListener('input', applyRawJsonEdit);
 
-        for (const input of [els.templateTitle, els.templateDescription, els.templateColorText, els.templateRawJson]) {
+        for (const input of [els.templateTitle, els.templateDescription, els.templateRawJson]) {
           trackLastFocusedInput(input);
         }
         wireVisualEditorInputs();

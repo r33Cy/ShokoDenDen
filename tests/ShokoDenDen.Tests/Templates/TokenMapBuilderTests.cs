@@ -959,6 +959,20 @@ public class TokenMapBuilderTests
         Assert.EndsWith("...", tokens["batch.qualities"], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void FormatOverview_SurrogatePairAtTruncationBoundary_DoesNotSplitEmoji()
+    {
+        // 296 ASCII chars + 2-char emoji ("🔥" at indices 296..297) + 4 more chars = 302 chars, no spaces.
+        // maxBody = 297 falls between high and low surrogate of the emoji.
+        var rawOverview = $"{new string('a', 296)}\U0001F525zzzz";
+
+        var formatted = TokenMapBuilder.FormatOverview(rawOverview);
+
+        Assert.NotNull(formatted);
+        Assert.Equal($"{new string('a', 296)}...", formatted);
+        Assert.False(char.IsHighSurrogate(formatted[^4]));
+    }
+
     private static IText CreateText(string value) =>
         Stub<IText>(new Dictionary<string, object?> { [nameof(IText.Value)] = value });
 

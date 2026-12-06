@@ -219,8 +219,12 @@ public static partial class TemplateRenderer
         if (value.Length <= maxLength)
             return value;
 
+        var cut = maxLength <= 3 ? maxLength : maxLength - 3;
+        if (cut > 0 && char.IsHighSurrogate(value[cut - 1]))
+            cut--;
+
         return maxLength <= 3
-            ? value[..maxLength]
-            : string.Concat(value.AsSpan(0, maxLength - 3), "...");
+            ? value[..cut]
+            : string.Concat(value.AsSpan(0, cut), "...");
     }
 }
