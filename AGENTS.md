@@ -45,6 +45,11 @@ The project is organized to separate the C# plugin code from external dependenci
 - **Local Build Script (`scripts/build.ps1`):** Builds `src/ShokoDenDen/ShokoDenDen.csproj`, verifies `ShokoDenDen.dll` is produced without `Shoko.Abstractions.dll`, and optionally cleans, tests, or copies the DLL to a local Shoko Server `plugins/` folder.
   - CLI parameters: `-Configuration Release|Debug` (default `Release`), `-Clean`, `-Test`, `-InstallPath <dir>`.
   - Examples: `powershell -ExecutionPolicy Bypass -File scripts\build.ps1`, `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Clean -Test`, `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Clean -InstallPath "$env:ProgramData\ShokoServer\plugins\ShokoDenDen"`.
+- **Post-Change Checklist:** Before finishing a feature or bug-fix change:
+  - When adding, modifying, or batching an event or HTTP route, update `GLOSSARY.md`, `README.md`, and XML `<summary>` / `<exception>` comments in the same change.
+  - Use `CultureInfo.InvariantCulture` for all string and number formatting.
+  - Use surrogate-safe boundaries when slicing UTF-16 strings (never split a high/low surrogate pair), and test emoji or supplementary CJK characters at truncation limits.
+  - Keep using `.scratch/` specs + the 3-axis review gate (and cross-model audits for major milestones).
 
 ## Agent skills
 
