@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Threading.Channels;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -36,6 +37,8 @@ public sealed class EventSubscriberService : BackgroundService
     private readonly Channel<NotificationEnvelope> _channel;
     private readonly NotificationBatcher<EpisodeBatchItem> _episodeBatcher;
     private readonly NotificationBatcher<FileEventBatchItem> _fileBatcher;
+    private readonly RecentEventDeduplicator _recentMatchedVideos;
+    private readonly RecentEventDeduplicator _recentDetectedFiles;
     private readonly TimeProvider _timeProvider;
     private int _droppedNotifications;
 
@@ -104,6 +107,11 @@ public sealed class EventSubscriberService : BackgroundService
                 _configurationProvider.Load().InstanceName),
             _timeProvider,
             logger);
+        _recentMatchedVideos = new RecentEventDeduplicator(_timeProvider, RecentImportWindow, StringComparer.Ordinal);
+        _recentDetectedFiles = new RecentEventDeduplicator(
+            _timeProvider,
+            RecentImportWindow,
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     }
 
     /// <inheritdoc />
@@ -199,7 +207,8 @@ public sealed class EventSubscriberService : BackgroundService
     private void HandleMatched(
         string eventName,
         VideoReleaseSavedEventArgs e,
-        Func<VideoReleaseSavedEventArgs, bool>? shouldHandle = null)
+        Func<VideoReleaseSavedEventArgs, bool>? shouldHandle = null,
+        bool deduplicateByVideo = false)
     {
         try
         {
@@ -208,6 +217,13 @@ public sealed class EventSubscriberService : BackgroundService
                     c => c.ReleaseSaved,
                     out var config,
                     args => (shouldHandle?.Invoke(args) ?? true) && IsRecentImport(args.Video)))
+            {
+                return;
+            }
+
+            if (deduplicateByVideo
+                && ResolveVideoDedupKey(e.Video) is { } videoDedupKey
+                && !_recentMatchedVideos.TryMarkSeen(videoDedupKey))
             {
                 return;
             }
@@ -244,7 +260,8 @@ public sealed class EventSubscriberService : BackgroundService
                     tokens,
                     series.PrimaryImage,
                     series.BackdropImage,
-                    singleEnvelope);
+                    singleEnvelope,
+                    e.Video?.LocalID ?? 0);
 
                 _episodeBatcher.Add(item, batchSettings);
                 return;
@@ -284,7 +301,8 @@ public sealed class EventSubscriberService : BackgroundService
         {
             HandleMatched(
                 nameof(IVideoReleaseService.SearchCompleted),
-                new VideoReleaseSavedEventArgs { Video = e.Video, ReleaseInfo = e.ReleaseInfo });
+                new VideoReleaseSavedEventArgs { Video = e.Video, ReleaseInfo = e.ReleaseInfo },
+                deduplicateByVideo: true);
             return;
         }
 
@@ -308,7 +326,9 @@ public sealed class EventSubscriberService : BackgroundService
             e,
             c => c.VideoFileDetected,
             (args, config) => DiscordEmbedFormatter.FormatVideoFileDetected(args, config.InstanceName),
-            describeForBatch: args => (Path.GetFileName(args.RelativePath), 0L));
+            describeForBatch: args => (Path.GetFileName(args.RelativePath), 0L),
+            resolveDedupKey: ResolveDetectedFileDedupKey,
+            deduplicator: _recentDetectedFiles);
 
     private void OnVideoFileHashed(object? sender, VideoFileHashedEventArgs e) =>
         TryEnqueue(
@@ -380,12 +400,21 @@ public sealed class EventSubscriberService : BackgroundService
         Func<TArgs, ShokoDenDenConfiguration, NotificationEnvelope> format,
         Func<TArgs, bool>? shouldHandle = null,
         Func<TArgs, (string? FileName, long FileSizeBytes)>? describeForBatch = null,
-        Func<TArgs, string>? resolveBatchKey = null) where TArgs : EventArgs
+        Func<TArgs, string>? resolveBatchKey = null,
+        Func<TArgs, string?>? resolveDedupKey = null,
+        RecentEventDeduplicator? deduplicator = null) where TArgs : EventArgs
     {
         try
         {
             if (!TryLoadEnabledConfig(e, isEnabled, out var config, shouldHandle))
                 return;
+
+            if (deduplicator is not null
+                && resolveDedupKey?.Invoke(e!) is { } dedupKey
+                && !deduplicator.TryMarkSeen(dedupKey))
+            {
+                return;
+            }
 
             var envelope = format(e!, config);
             if (describeForBatch is not null && config.Batching is { Enabled: true } batchSettings)
@@ -439,10 +468,106 @@ public sealed class EventSubscriberService : BackgroundService
         }
     }
 
+    private static string? ResolveVideoDedupKey(IVideo? video)
+    {
+        if (video is null)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(video.ED2K) && video.Size > 0)
+            return $"ed2k:{video.ED2K.Trim().ToUpperInvariant()}:{video.Size.ToString(CultureInfo.InvariantCulture)}";
+
+        if (video.LocalID > 0)
+            return $"id:{video.LocalID.ToString(CultureInfo.InvariantCulture)}";
+
+        return null;
+    }
+
+    private static string? ResolveDetectedFileDedupKey(VideoFileDetectedEventArgs args)
+    {
+        if (!string.IsNullOrWhiteSpace(args.RelativePath))
+            return $"{(args.ManagedFolder?.ID ?? 0).ToString(CultureInfo.InvariantCulture)}:{args.RelativePath.Trim().Replace('\\', '/')}";
+
+        if (!string.IsNullOrWhiteSpace(args.Path))
+            return args.Path.Trim();
+
+        return null;
+    }
+
     private void ReportDroppedNotifications()
     {
         var dropped = Interlocked.Exchange(ref _droppedNotifications, 0);
         if (dropped > 0)
             _logger.LogWarning("Dropped {Count} notifications while the queue was full.", dropped);
+    }
+
+    /// <summary>
+    /// Bounded thread-safe TTL cache used to suppress duplicate Shoko Server events within a short window.
+    /// </summary>
+    private sealed class RecentEventDeduplicator(
+        TimeProvider timeProvider,
+        TimeSpan ttl,
+        StringComparer comparer,
+        int maxEntries = 2048)
+    {
+        private const int PruneThreshold = 64;
+        private readonly object _sync = new();
+        private readonly Dictionary<string, DateTimeOffset> _entries = new(comparer);
+
+        public bool TryMarkSeen(string key)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
+            var now = timeProvider.GetUtcNow();
+
+            lock (_sync)
+            {
+                if (_entries.TryGetValue(key, out var existingExpiry) && existingExpiry > now)
+                    return false;
+
+                if (_entries.Count >= PruneThreshold)
+                    PruneExpiredLocked(now);
+
+                if (!_entries.ContainsKey(key) && _entries.Count >= maxEntries)
+                    EvictEarliestLocked();
+
+                _entries[key] = now + ttl;
+                return true;
+            }
+        }
+
+        private void PruneExpiredLocked(DateTimeOffset now)
+        {
+            List<string>? expired = null;
+            foreach (var (entryKey, expiresAt) in _entries)
+            {
+                if (expiresAt <= now)
+                {
+                    expired ??= [];
+                    expired.Add(entryKey);
+                }
+            }
+
+            if (expired is null)
+                return;
+
+            foreach (var entryKey in expired)
+                _entries.Remove(entryKey);
+        }
+
+        private void EvictEarliestLocked()
+        {
+            string? earliestKey = null;
+            var earliestExpiry = DateTimeOffset.MaxValue;
+            foreach (var (entryKey, expiresAt) in _entries)
+            {
+                if (expiresAt < earliestExpiry)
+                {
+                    earliestExpiry = expiresAt;
+                    earliestKey = entryKey;
+                }
+            }
+
+            if (earliestKey is not null)
+                _entries.Remove(earliestKey);
+        }
     }
 }

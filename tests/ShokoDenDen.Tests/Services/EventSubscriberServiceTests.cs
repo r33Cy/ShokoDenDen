@@ -1320,6 +1320,186 @@ public class EventSubscriberServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task VideoFileDetected_WhenSamePathFiresRepeatedlyWithinWindow_DeduplicatesWithinAndAcrossBatches()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (videoProxy, _, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var folder = StubWith<IManagedFolder>(new Dictionary<string, object?>
+            {
+                [nameof(IManagedFolder.ID)] = 1,
+            });
+            var ep1Path = Path.Combine("Show", "Ep01.mkv");
+            var ep2Path = Path.Combine("Show", "Ep02.mkv");
+
+            // Burst 1: duplicate events for the same two paths.
+            for (var i = 0; i < 3; i++)
+            {
+                videoProxy.Raise(nameof(IVideoService.VideoFileDetected), new VideoFileDetectedEventArgs(
+                    ep1Path,
+                    new FileSystemEntry(Stub<IFileSystem>(), "/media/" + ep1Path, isDirectory: false),
+                    folder));
+            }
+            for (var i = 0; i < 2; i++)
+            {
+                videoProxy.Raise(nameof(IVideoService.VideoFileDetected), new VideoFileDetectedEventArgs(
+                    ep2Path,
+                    new FileSystemEntry(Stub<IFileSystem>(), "/media/" + ep2Path, isDirectory: false),
+                    folder));
+            }
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var firstDelivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("Video Files Detected (2)", firstDelivery.Title);
+            Assert.Equal("Ep01.mkv\nEp02.mkv", firstDelivery.FilesFieldValue);
+
+            // Burst 2: 45s later (still within 10m window) — same paths must be suppressed.
+            fakeTime.Advance(TimeSpan.FromSeconds(45));
+            foreach (var path in new[] { ep1Path, ep2Path })
+            {
+                videoProxy.Raise(nameof(IVideoService.VideoFileDetected), new VideoFileDetectedEventArgs(
+                    path,
+                    new FileSystemEntry(Stub<IFileSystem>(), "/media/" + path, isDirectory: false),
+                    folder));
+            }
+
+            fakeTime.Advance(TimeSpan.FromSeconds(20));
+            Assert.Single(httpHandler.Deliveries);
+
+            // After the 10-minute window expires, the same path is announced again.
+            fakeTime.Advance(TimeSpan.FromMinutes(10));
+            videoProxy.Raise(nameof(IVideoService.VideoFileDetected), new VideoFileDetectedEventArgs(
+                ep1Path,
+                new FileSystemEntry(Stub<IFileSystem>(), "/media/" + ep1Path, isDirectory: false),
+                folder));
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(2);
+
+            Assert.Equal(2, httpHandler.Deliveries.Count);
+            Assert.Equal("Video File Detected", httpHandler.Deliveries[1].Title);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task SearchCompleted_WhenSameVideoMatchesRepeatedlyWithinWindow_SuppressesDuplicates()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching = FileBatching(minimumBatchSize: 2);
+        var (_, releaseProxy, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var series = StubWith<IShokoSeries>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoSeries.LocalID)] = 8168,
+                [nameof(IShokoSeries.Title)] = "Nichijou",
+                [nameof(IShokoSeries.Type)] = AnimeType.TV,
+            });
+            var ep1 = StubWith<IShokoEpisode>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoEpisode.Type)] = EpisodeType.Episode,
+                [nameof(IShokoEpisode.EpisodeNumber)] = 1,
+                [nameof(IShokoEpisode.Title)] = "Episode 1",
+            });
+            var ep2 = StubWith<IShokoEpisode>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoEpisode.Type)] = EpisodeType.Episode,
+                [nameof(IShokoEpisode.EpisodeNumber)] = 2,
+                [nameof(IShokoEpisode.Title)] = "Episode 2",
+            });
+
+            var importedAt = fakeTime.GetUtcNow().UtcDateTime;
+            var video1 = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.LocalID)] = 101,
+                [nameof(IVideo.ED2K)] = "ABC",
+                [nameof(IVideo.Size)] = 400_000_000L,
+                [nameof(IVideo.ImportedAt)] = importedAt,
+                [nameof(IVideo.Series)] = new IShokoSeries[] { series },
+                [nameof(IVideo.Episodes)] = new IShokoEpisode[] { ep1 },
+            });
+            var video2 = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.LocalID)] = 102,
+                [nameof(IVideo.ED2K)] = "DEF",
+                [nameof(IVideo.Size)] = 300_000_000L,
+                [nameof(IVideo.ImportedAt)] = importedAt,
+                [nameof(IVideo.Series)] = new IShokoSeries[] { series },
+                [nameof(IVideo.Episodes)] = new IShokoEpisode[] { ep2 },
+            });
+
+            // Video 101 fires twice, Video 102 once.
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                video1, isSuccessful: true, isCancelled: false, isSaved: true));
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                video1, isSuccessful: true, isCancelled: false, isSaved: true));
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                video2, isSuccessful: true, isCancelled: false, isSaved: true));
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var batchDelivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("2 Episodes Matched", batchDelivery.Description);
+            Assert.Equal(TokenMapBuilder.FormatFileSize(700_000_000L), batchDelivery.TotalSizeFieldValue);
+
+            // Duplicate SearchCompleted for video 101 after flush (still within 10m window) is ignored.
+            fakeTime.Advance(TimeSpan.FromMinutes(2));
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                video1, isSuccessful: true, isCancelled: false, isSaved: true));
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            Assert.Single(httpHandler.Deliveries);
+
+            // Manual ReleaseSaved (AniDB+User) for video 101 within the same window is NOT suppressed.
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = video1,
+                ReleaseInfo = ManualRelease(),
+            });
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(2);
+            Assert.Equal("Episode Matched", httpHandler.Deliveries[1].Description);
+
+            // After 10-minute window expires, a fresh automatic match for video 101 is accepted again.
+            fakeTime.Advance(TimeSpan.FromMinutes(10));
+            var refreshedVideo1 = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.LocalID)] = 101,
+                [nameof(IVideo.ED2K)] = "ABC",
+                [nameof(IVideo.Size)] = 400_000_000L,
+                [nameof(IVideo.ImportedAt)] = fakeTime.GetUtcNow().UtcDateTime,
+                [nameof(IVideo.Series)] = new IShokoSeries[] { series },
+                [nameof(IVideo.Episodes)] = new IShokoEpisode[] { ep1 },
+            });
+            releaseProxy.Raise(nameof(IVideoReleaseService.SearchCompleted), CreateSearchCompletedArgs(
+                refreshedVideo1, isSuccessful: true, isCancelled: false, isSaved: true));
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(3);
+            Assert.Equal(3, httpHandler.Deliveries.Count);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task SearchCompleted_WhenFailedAndBatchingEnabled_BatchesIntoOneCompactCard()
     {
         var fakeTime = new FakeTimeProvider();
@@ -1794,7 +1974,8 @@ public class EventSubscriberServiceTests : IDisposable
         string? ThumbnailUrl,
         string? ImageUrl,
         IReadOnlyList<string> AttachmentFileNames,
-        string? FilesFieldValue);
+        string? FilesFieldValue,
+        string? TotalSizeFieldValue = null);
 
     private sealed class RecordingHttpMessageHandler : HttpMessageHandler
     {
@@ -1882,12 +2063,16 @@ public class EventSubscriberServiceTests : IDisposable
                         : null;
 
                     string? filesFieldValue = null;
+                    string? totalSizeFieldValue = null;
                     if (embed.TryGetProperty("fields", out var fieldsProp))
                     {
                         foreach (var field in fieldsProp.EnumerateArray())
                         {
-                            if (field.GetProperty("name").GetString() == "Files")
+                            var fieldName = field.GetProperty("name").GetString();
+                            if (fieldName == "Files")
                                 filesFieldValue = field.GetProperty("value").GetString();
+                            else if (fieldName == "Total Size")
+                                totalSizeFieldValue = field.GetProperty("value").GetString();
                         }
                     }
 
@@ -1899,7 +2084,8 @@ public class EventSubscriberServiceTests : IDisposable
                         thumbnailUrl,
                         imageUrl,
                         attachmentFileNames,
-                        filesFieldValue));
+                        filesFieldValue,
+                        totalSizeFieldValue));
                     _deliveredSignal.Release();
                 }
             }

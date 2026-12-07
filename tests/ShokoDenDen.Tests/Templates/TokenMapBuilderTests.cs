@@ -960,6 +960,29 @@ public class TokenMapBuilderTests
     }
 
     [Fact]
+    public void BuildForEpisodesBatched_WhenDuplicateVideoIdsPresent_DoesNotDoubleCountTotalSize()
+    {
+        var builder = new TokenMapBuilder();
+        var dummyEnvelope = new NotificationEnvelope(new DiscordWebhookPayload());
+        var seriesTokens = new Dictionary<string, string?> { ["series.title"] = "Nichijou" };
+
+        var items = new List<EpisodeBatchItem>
+        {
+            new(1, [(EpisodeType.Episode, 1)], 500_000_000L, "DB", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope, VideoId: 42),
+            new(1, [(EpisodeType.Episode, 1)], 500_000_000L, "DB", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope, VideoId: 42),
+            new(1, [(EpisodeType.Episode, 2)], 300_000_000L, "DB", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope, VideoId: 43),
+            // Items without a VideoId (VideoId == 0) are not collapsed.
+            new(1, [(EpisodeType.Episode, 3)], 100_000_000L, "DB", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope, VideoId: 0),
+            new(1, [(EpisodeType.Episode, 4)], 100_000_000L, "DB", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope, VideoId: 0),
+        };
+
+        var tokens = builder.BuildForEpisodesBatched(items);
+
+        Assert.Equal("4 Episodes Matched", tokens["embed.status"]);
+        Assert.Equal(TokenMapBuilder.FormatFileSize(1_000_000_000L), tokens["batch.total_size"]);
+    }
+
+    [Fact]
     public void FormatOverview_SurrogatePairAtTruncationBoundary_DoesNotSplitEmoji()
     {
         // 296 ASCII chars + 2-char emoji ("🔥" at indices 296..297) + 4 more chars = 302 chars, no spaces.

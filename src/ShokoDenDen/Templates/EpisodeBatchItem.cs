@@ -17,6 +17,7 @@ namespace ShokoDenDen.Templates;
 /// <param name="PosterImage">Series poster artwork reference, if enabled/available.</param>
 /// <param name="BackdropImage">Series backdrop artwork reference, if enabled/available.</param>
 /// <param name="SingleEnvelope">Pre-built individual <c>EpisodeMatched</c> envelope for below-threshold passthrough.</param>
+/// <param name="VideoId">Optional local Shoko video identifier (<c>IVideo.LocalID</c>) used to avoid double-counting duplicate video items.</param>
 public sealed record EpisodeBatchItem(
     int SeriesId,
     IReadOnlyList<(EpisodeType Type, int Number)> Episodes,
@@ -26,7 +27,8 @@ public sealed record EpisodeBatchItem(
     IReadOnlyDictionary<string, string?> SeriesTokens,
     IImage? PosterImage,
     IImage? BackdropImage,
-    NotificationEnvelope SingleEnvelope) : IBatchItem
+    NotificationEnvelope SingleEnvelope,
+    int VideoId = 0) : IBatchItem
 {
     /// <inheritdoc />
     public string BatchKey => SeriesId.ToString(CultureInfo.InvariantCulture);

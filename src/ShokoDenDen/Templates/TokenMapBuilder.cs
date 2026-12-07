@@ -196,7 +196,16 @@ public sealed partial class TokenMapBuilder
 
         SetIfNotEmpty(tokens, "batch.episodes", FormatBatchedEpisodes(distinctEpisodes));
 
-        var totalBytes = items.Sum(i => Math.Max(0L, i.FileSizeBytes));
+        var seenVideoIds = new HashSet<int>();
+        var totalBytes = 0L;
+        foreach (var item in items)
+        {
+            if (item.VideoId > 0 && !seenVideoIds.Add(item.VideoId))
+                continue;
+
+            totalBytes += Math.Max(0L, item.FileSizeBytes);
+        }
+
         if (totalBytes > 0)
             tokens["batch.total_size"] = FormatFileSize(totalBytes);
 
