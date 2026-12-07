@@ -17,6 +17,24 @@
   "icon_url": "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png",
   "releases": [
     {
+      "version": "1.1.2",
+      "tag": "v1.1.2",
+      "released_at": "2026-12-07T00:37:26.9303625Z",
+      "channel": "Stable",
+      "release_notes": "Stops duplicate Discord notifications when Shoko Server\u0027s file watcher fires multiple times during a batch import.\r\n\r\n### \uD83D\uDEE0\uFE0F Fixes\r\n\r\n- \uD83D\uDD0D Ignored repeated \u0060VideoFileDetected\u0060 events for the same file within 10 minutes so batch counts and file lists stay accurate.\r\n- \uD83C\uDFAF Deduplicated automatic episode matches by video hash and size (or local video ID) over a 10-minute window when duplicate match jobs run. Manual links from the Shoko Web UI\r\nstill notify right away.\r\n- \uD83D\uDCE6 Counted each video once toward \u0060Total Size\u0060 in batched episode notifications.",
+      "dependencies": [],
+      "archives": [
+        {
+          "runtime": "any",
+          "abstraction": "6.0.1",
+          "url": "https://github.com/r33Cy/ShokoDenDen/releases/download/v1.1.2/ShokoDenDen-v1.1.2-any.zip",
+          "checksum": "sha256:771b868297657850de61b0238b49262efeea82745dbc05abf3774924e16d4c29",
+          "packed_size": 1299570,
+          "unpacked_size": 1570128
+        }
+      ]
+    },
+    {
       "version": "1.1.1",
       "tag": "v1.1.1",
       "released_at": "2026-12-06T12:42:35.8633292Z",
