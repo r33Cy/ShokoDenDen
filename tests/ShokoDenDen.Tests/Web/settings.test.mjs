@@ -2169,3 +2169,33 @@ test('saving a target with a new webhook URL reloads masked config state from th
   assert.equal(byId.get('target-0-webhook-clear').classList.contains('hidden'), false);
   assert.equal(byId.get('save-btn').disabled, true);
 });
+
+test('401 on save keeps the Unsaved changes badge hidden over the auth panel', async () => {
+  const harness = createAppHarness({
+    onConfigPut: () => jsonResponse({}, 401),
+  });
+  await harness.flush();
+  const { byId } = harness;
+
+  fireInput(byId.get('instance-name'), 'Dirty Name');
+  assert.equal(byId.get('dirty-badge').classList.contains('hidden'), false);
+
+  byId.get('settings-form').dispatchEvent({ type: 'submit' });
+  await harness.flush();
+
+  assert.equal(byId.get('auth-panel').classList.contains('hidden'), false);
+  assert.equal(byId.get('dirty-badge').classList.contains('hidden'), true);
+});
+
+test('preview truncates over-long titles with an emoji at the boundary without splitting surrogate pairs', async () => {
+  const harness = await createLoadedTemplatesHarness();
+  const { byId } = harness;
+
+  // 252 ASCII chars + 2-unit emoji ("\u{1F525}" at indices 252..253) + trailing chars -> cut=253 hits mid-emoji.
+  fireInput(byId.get('template-title'), `${'a'.repeat(252)}\u{1F525}zzzz`);
+  const title = byId.get('preview-title').textContent;
+
+  assert.equal(title, `${'a'.repeat(252)}...`);
+  const beforeEllipsis = title.charCodeAt(title.length - 4);
+  assert.equal(beforeEllipsis >= 0xD800 && beforeEllipsis <= 0xDBFF, false);
+});

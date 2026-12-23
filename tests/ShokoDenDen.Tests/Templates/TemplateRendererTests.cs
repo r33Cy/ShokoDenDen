@@ -1,3 +1,5 @@
+using System.Reflection;
+using Shoko.Abstractions.Metadata.Image;
 using ShokoDenDen.Discord;
 using ShokoDenDen.Templates;
 
@@ -6,13 +8,17 @@ namespace ShokoDenDen.Tests.Templates;
 public class TemplateRendererTests
 {
     [Fact]
-    public void Render_ValidTokensAndContext_SubstitutesPlaceholdersAndAppliesContext()
+    public void RenderNotification_ValidTokensAndMetadata_SubstitutesPlaceholdersAndPreservesArtwork()
     {
+        var poster = StubImage("/cache/poster.jpg");
+        var backdrop = StubImage("/cache/backdrop.png");
         var template = new NotificationTemplate
         {
             Title = "{series.title} - {episode.code}",
             Description = "{embed.status} ({unknown.token})",
             Color = "#57F287",
+            ShowPoster = true,
+            ShowBackdrop = true,
             Fields =
             [
                 new() { Name = "Group ({release.provider})", Value = "{release.group}", Inline = true },
@@ -28,28 +34,31 @@ public class TemplateRendererTests
             ["release.group"] = "SubsPlease",
         };
         var timestamp = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
-        var context = new DiscordEmbedContext(
-            AuthorName: "ShokoDenDen",
-            AuthorIconUrl: "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png",
-            FooterText: "ShokoDenDen",
-            ThumbnailUrl: "attachment://poster.jpg",
-            ImageUrl: "attachment://backdrop.png",
-            Timestamp: timestamp);
 
-        var embed = TemplateRenderer.Render(template, tokens, context);
+        var notification = TemplateRenderer.RenderNotification(
+            "EpisodeMatched",
+            template,
+            tokens,
+            fallbackColor: 0x5865F2,
+            authorName: "Living Room Shoko",
+            footerText: "ShokoDenDen",
+            posterImage: poster,
+            backdropImage: backdrop,
+            timestamp: timestamp);
 
-        Assert.Equal("Frieren - Episode 7", embed.Title);
-        Assert.Equal("Episode Matched ()", embed.Description);
-        Assert.Equal(0x57F287, embed.Color);
-        Assert.Equal("https://shoko.local/webui/episode/7", embed.Url);
-        Assert.Equal("ShokoDenDen", embed.Author?.Name);
-        Assert.Equal("https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png", embed.Author?.IconUrl);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
-        Assert.Equal("attachment://poster.jpg", embed.Thumbnail?.Url);
-        Assert.Equal("attachment://backdrop.png", embed.Image?.Url);
-        Assert.Equal(timestamp, embed.Timestamp);
+        Assert.Equal("EpisodeMatched", notification.EventType);
+        Assert.Equal("Frieren - Episode 7", notification.Title);
+        Assert.Equal("Episode Matched ()", notification.Description);
+        Assert.Equal(0x57F287, notification.Color);
+        Assert.Equal("https://shoko.local/webui/episode/7", notification.Url);
+        Assert.Equal("Living Room Shoko", notification.AuthorName);
+        Assert.Equal("ShokoDenDen", notification.FooterText);
+        Assert.Same(poster, notification.PosterImage);
+        Assert.Same(backdrop, notification.BackdropImage);
+        Assert.Equal(timestamp, notification.Timestamp);
+        Assert.Same(tokens, notification.Tokens);
 
-        var field = Assert.Single(embed.Fields!);
+        var field = Assert.Single(notification.Fields);
         Assert.Equal("Group (AniDB)", field.Name);
         Assert.Equal("SubsPlease", field.Value);
         Assert.True(field.Inline);
@@ -67,18 +76,21 @@ public class TemplateRendererTests
     [InlineData("#1234", 0x5865F2)]
     [InlineData("not-a-color", 0x5865F2)]
     [InlineData(null, 0x5865F2)]
-    public void Render_ColorFormatsAndInvalidFallback_ParsesExpectedIntColor(string? colorInput, int expected)
+    public void RenderNotification_ColorFormatsAndInvalidFallback_ParsesExpectedIntColor(string? colorInput, int expected)
     {
         var template = new NotificationTemplate { Title = "Test", Color = colorInput };
-        var context = new DiscordEmbedContext(FallbackColor: 0x5865F2);
 
-        var embed = TemplateRenderer.Render(template, new Dictionary<string, string?>(), context);
+        var notification = TemplateRenderer.RenderNotification(
+            "EpisodeMatched",
+            template,
+            new Dictionary<string, string?>(),
+            fallbackColor: 0x5865F2);
 
-        Assert.Equal(expected, embed.Color);
+        Assert.Equal(expected, notification.Color);
     }
 
     [Fact]
-    public void Render_FieldTokensAllEmpty_OmitsFieldEvenWithSurroundingTextWhileKeepingPartialAndStaticFields()
+    public void RenderNotification_FieldTokensAllEmpty_OmitsEmptyNameOrValueWhileKeepingPartialAndStaticFields()
     {
         var template = new NotificationTemplate
         {
@@ -87,6 +99,7 @@ public class TemplateRendererTests
             [
                 new() { Name = "Size", Value = "File: {file.size} bytes", Inline = true },
                 new() { Name = "WhitespaceToken", Value = "Prefix {missing}", Inline = true },
+                new() { Name = "Label {missing}", Value = "Static value", Inline = true },
                 new() { Name = "Codecs", Value = "{media.video_codec} / {media.audio_codec}", Inline = true },
                 new() { Name = "Notice", Value = "Static label only", Inline = false },
             ],
@@ -98,28 +111,106 @@ public class TemplateRendererTests
             ["media.audio_codec"] = null,
         };
 
-        var embed = TemplateRenderer.Render(template, tokens);
+        var notification = TemplateRenderer.RenderNotification(
+            "EpisodeMatched",
+            template,
+            tokens,
+            fallbackColor: 0x57F287);
 
-        Assert.NotNull(embed.Fields);
-        Assert.Equal(2, embed.Fields.Count);
-        Assert.Equal("Codecs", embed.Fields[0].Name);
-        Assert.Equal("h265 / ", embed.Fields[0].Value);
-        Assert.Equal("Notice", embed.Fields[1].Name);
-        Assert.Equal("Static label only", embed.Fields[1].Value);
+        Assert.Collection(
+            notification.Fields,
+            first =>
+            {
+                Assert.Equal("Codecs", first.Name);
+                Assert.Equal("h265 /", first.Value);
+                Assert.True(first.Inline);
+            },
+            second =>
+            {
+                Assert.Equal("Notice", second.Name);
+                Assert.Equal("Static label only", second.Value);
+                Assert.False(second.Inline);
+            });
     }
 
     [Fact]
-    public void Render_OversizedIndividualPropertiesAndFieldCount_ClampsToDiscordFieldLimits()
+    public void RenderNotification_ShowPosterAndShowBackdropFlags_ControlArtworkPreservation()
+    {
+        var poster = StubImage("/cache/poster.jpg");
+        var backdrop = StubImage("/cache/backdrop.png");
+        var suppressedTemplate = new NotificationTemplate
+        {
+            Title = "Manual interaction needed",
+            ShowPoster = false,
+            ShowBackdrop = false,
+        };
+
+        var suppressed = TemplateRenderer.RenderNotification(
+            "ManualInteractionNeeded",
+            suppressedTemplate,
+            new Dictionary<string, string?>(),
+            fallbackColor: 0xE67E22,
+            posterImage: poster,
+            backdropImage: backdrop);
+
+        Assert.Null(suppressed.PosterImage);
+        Assert.Null(suppressed.BackdropImage);
+
+        var enabledTemplate = new NotificationTemplate
+        {
+            Title = "Episode matched",
+            ShowPoster = true,
+            ShowBackdrop = true,
+        };
+
+        var enabled = TemplateRenderer.RenderNotification(
+            "EpisodeMatched",
+            enabledTemplate,
+            new Dictionary<string, string?>(),
+            fallbackColor: 0x57F287,
+            posterImage: poster,
+            backdropImage: backdrop);
+
+        Assert.Same(poster, enabled.PosterImage);
+        Assert.Same(backdrop, enabled.BackdropImage);
+    }
+
+    [Fact]
+    public void RenderNotification_NullFieldEntryInTemplate_SkipsNullEntryWithoutThrowing()
+    {
+        var template = new NotificationTemplate
+        {
+            Title = "Test",
+            Fields =
+            [
+                null!,
+                new() { Name = "Valid", Value = "Ok", Inline = true },
+            ],
+        };
+
+        var notification = TemplateRenderer.RenderNotification(
+            "EpisodeMatched",
+            template,
+            new Dictionary<string, string?>(),
+            fallbackColor: 0x57F287);
+
+        var field = Assert.Single(notification.Fields);
+        Assert.Equal("Valid", field.Name);
+        Assert.Equal("Ok", field.Value);
+    }
+
+    [Fact]
+    public void FromRenderedNotification_OversizedIndividualPropertiesAndFieldCount_ClampsToDiscordFieldLimits()
     {
         var templateWithMaxDescription = new NotificationTemplate
         {
             Title = new string('T', 300),
             Description = new string('D', 5000),
         };
-        var embedDesc = TemplateRenderer.Render(
+        var embedDesc = RenderToDiscordEmbed(
             templateWithMaxDescription,
-            new Dictionary<string, string?>(),
-            new DiscordEmbedContext(AuthorName: new string('A', 300), FooterText: new string('F', 50)));
+            authorName: new string('A', 300),
+            footerText: new string('F', 50));
 
         Assert.Equal(256, embedDesc.Title!.Length);
         Assert.Equal(256, embedDesc.Author!.Name.Length);
@@ -139,10 +230,9 @@ public class TemplateRendererTests
                 .ToList(),
         };
 
-        var embedFields = TemplateRenderer.Render(
+        var embedFields = RenderToDiscordEmbed(
             templateWithManyFields,
-            new Dictionary<string, string?>(),
-            new DiscordEmbedContext(FooterText: new string('F', 2500)));
+            footerText: new string('F', 2500));
 
         Assert.Equal(2048, embedFields.Footer!.Text.Length);
         Assert.NotNull(embedFields.Fields);
@@ -161,13 +251,13 @@ public class TemplateRendererTests
                 .Select(i => new NotificationTemplateField { Name = $"F{i}", Value = "Val", Inline = true })
                 .ToList(),
         };
-        var embedMaxCount = TemplateRenderer.Render(templateWith30ShortFields, new Dictionary<string, string?>());
+        var embedMaxCount = RenderToDiscordEmbed(templateWith30ShortFields);
         Assert.NotNull(embedMaxCount.Fields);
         Assert.Equal(25, embedMaxCount.Fields.Count);
     }
 
     [Fact]
-    public void Render_CombinedTextExceeds6000Chars_ClampsTotalEmbedLengthTo6000WithoutEmptyFields()
+    public void FromRenderedNotification_CombinedTextExceeds6000Chars_ClampsTotalEmbedLengthTo6000WithoutEmptyFields()
     {
         var template = new NotificationTemplate
         {
@@ -182,11 +272,11 @@ public class TemplateRendererTests
                 })
                 .ToList(),
         };
-        var context = new DiscordEmbedContext(
-            AuthorName: new string('A', 100),
-            FooterText: new string('F', 200));
 
-        var embed = TemplateRenderer.Render(template, new Dictionary<string, string?>(), context);
+        var embed = RenderToDiscordEmbed(
+            template,
+            authorName: new string('A', 100),
+            footerText: new string('F', 200));
 
         var totalChars = CalculateTotalEmbedChars(embed);
         Assert.InRange(totalChars, 5990, 6000);
@@ -199,63 +289,31 @@ public class TemplateRendererTests
     }
 
     [Fact]
-    public void Render_ShowPosterAndShowBackdropFalse_SuppressesArtworkUrls()
+    public void FromRenderedNotification_AndTakeFromBudget_AtBudgetEdge_NeverEmitWhitespaceOnlyField()
     {
-        var template = new NotificationTemplate
+        var tightNotification = new ShokoDenDen.Notifications.RenderedNotification
         {
-            Title = "Manual interaction needed",
-            ShowPoster = false,
-            ShowBackdrop = false,
-        };
-        var context = new DiscordEmbedContext(
-            ThumbnailUrl: "attachment://poster.jpg",
-            ImageUrl: "attachment://backdrop.png");
-
-        var embed = TemplateRenderer.Render(template, new Dictionary<string, string?>(), context);
-
-        Assert.Null(embed.Thumbnail);
-        Assert.Null(embed.Image);
-    }
-
-    [Fact]
-    public void Render_NullFieldEntryInTemplate_SkipsNullEntryWithoutThrowing()
-    {
-        var template = new NotificationTemplate
-        {
-            Title = "Test",
-            Fields =
-            [
-                null!,
-                new() { Name = "Valid", Value = "Ok", Inline = true },
-            ],
-        };
-
-        var embed = TemplateRenderer.Render(template, new Dictionary<string, string?>());
-
-        var field = Assert.Single(embed.Fields!);
-        Assert.Equal("Valid", field.Name);
-        Assert.Equal("Ok", field.Value);
-    }
-
-    [Fact]
-    public void Render_LeadingWhitespaceFieldAtBudgetEdge_DoesNotEmitWhitespaceOnlyField()
-    {
-        var tightTemplate = new NotificationTemplate
-        {
+            EventType = "EpisodeMatched",
             Title = new string('T', 250),
             Description = new string('D', 3700),
+            AuthorName = new string('A', 10),
+            FooterText = new string('F', 10),
             Fields =
             [
-                new() { Name = "F1", Value = new string('A', 1020), Inline = false }, // 1022
-                new() { Name = "F2", Value = new string('B', 1020), Inline = false }, // 1022 -> total: 250 + 3700 + 2044 = 5994 (6 left)
-                new() { Name = "Edge", Value = "   abc", Inline = false }, // "Edge" (4) + 2 left -> "  " -> omitted!
+                new("F1", new string('A', 1011)), // 1013
+                new("F2", new string('B', 1011)), // 1013 -> total: 250 + 3700 + 20 + 2026 = 5996 (4 left)
+                new("Edge", "   abc"), // "Edge" (4) leaves 0 chars -> omitted
             ],
         };
 
-        var tightEmbed = TemplateRenderer.Render(tightTemplate, new Dictionary<string, string?>());
+        var tightEmbed = Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(tightNotification).Payload.Embeds!);
 
         Assert.Equal(2, tightEmbed.Fields!.Count);
         Assert.All(tightEmbed.Fields, f => Assert.False(string.IsNullOrWhiteSpace(f.Value)));
+
+        var remaining = 2;
+        Assert.Null(TemplateRenderer.TakeFromBudget("   abc", TemplateRenderer.MaxFieldValueLength, ref remaining));
+        Assert.Equal(2, remaining);
     }
 
     [Fact]
@@ -271,65 +329,19 @@ public class TemplateRendererTests
         Assert.False(char.IsHighSurrogate(result[^4]));
     }
 
-    [Fact]
-    public void RenderNotification_SubstitutesTokensSkipsEmptyFieldsAndPreservesLazyArtwork()
+    private static DiscordEmbed RenderToDiscordEmbed(
+        NotificationTemplate template,
+        string? authorName = null,
+        string? footerText = null)
     {
-        var template = new NotificationTemplate
-        {
-            Title = "{series.title} - {episode.code}",
-            Description = "{embed.status} ({missing})",
-            Color = "#3498DB",
-            ShowPoster = true,
-            ShowBackdrop = false,
-            Fields =
-            [
-                new() { Name = "Group", Value = "{release.group}", Inline = true },
-                new() { Name = "Empty", Value = "Label: {missing}", Inline = true },
-                new() { Name = "Static", Value = "Static value", Inline = false },
-            ],
-        };
-        var tokens = new Dictionary<string, string?>
-        {
-            ["series.title"] = "Frieren",
-            ["episode.code"] = "Episode 7",
-            ["embed.status"] = "Episode Matched",
-            ["embed.url"] = "https://shoko.local/webui/episode/7",
-            ["release.group"] = "SubsPlease",
-        };
-        var timestamp = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
-
         var notification = TemplateRenderer.RenderNotification(
             "EpisodeMatched",
             template,
-            tokens,
+            new Dictionary<string, string?>(),
             fallbackColor: 0x57F287,
-            authorName: "Living Room Shoko",
-            footerText: "ShokoDenDen",
-            timestamp: timestamp);
-
-        Assert.Equal("EpisodeMatched", notification.EventType);
-        Assert.Equal("Frieren - Episode 7", notification.Title);
-        Assert.Equal("Episode Matched ()", notification.Description);
-        Assert.Equal("https://shoko.local/webui/episode/7", notification.Url);
-        Assert.Equal(0x3498DB, notification.Color);
-        Assert.Equal("Living Room Shoko", notification.AuthorName);
-        Assert.Equal("ShokoDenDen", notification.FooterText);
-        Assert.Equal(timestamp, notification.Timestamp);
-        Assert.Same(tokens, notification.Tokens);
-        Assert.Collection(
-            notification.Fields,
-            first =>
-            {
-                Assert.Equal("Group", first.Name);
-                Assert.Equal("SubsPlease", first.Value);
-                Assert.True(first.Inline);
-            },
-            second =>
-            {
-                Assert.Equal("Static", second.Name);
-                Assert.Equal("Static value", second.Value);
-                Assert.False(second.Inline);
-            });
+            authorName: authorName,
+            footerText: footerText);
+        return Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(notification).Payload.Embeds!);
     }
 
     private static int CalculateTotalEmbedChars(DiscordEmbed embed)
@@ -346,5 +358,27 @@ public class TemplateRendererTests
         }
 
         return total;
+    }
+
+    private static IImage StubImage(string localPath)
+    {
+        var proxy = DispatchProxy.Create<IImage, ImageProxy>();
+        ((ImageProxy)(object)proxy).LocalPath = localPath;
+        return proxy;
+    }
+
+    private class ImageProxy : DispatchProxy
+    {
+        public string LocalPath { get; set; } = string.Empty;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod?.Name switch
+            {
+                $"get_{nameof(IImage.LocalPath)}" => LocalPath,
+                $"get_{nameof(IImage.IsAvailable)}" => true,
+                _ => targetMethod?.ReturnType.IsValueType == true
+                    ? Activator.CreateInstance(targetMethod.ReturnType)
+                    : null,
+            };
     }
 }

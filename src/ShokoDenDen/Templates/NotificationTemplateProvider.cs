@@ -231,11 +231,30 @@ public sealed class NotificationTemplateProvider
         loaded.SeriesAdded ??= defaults.SeriesAdded;
         loaded.ManualInteractionNeeded ??= defaults.ManualInteractionNeeded;
 
-        loaded.EpisodeMatched.Fields ??= [];
-        loaded.MovieMatched.Fields ??= [];
-        loaded.EpisodesBatched.Fields ??= [];
-        loaded.SeriesAdded.Fields ??= [];
-        loaded.ManualInteractionNeeded.Fields ??= [];
+        NotificationTemplate[] cards =
+        [
+            loaded.EpisodeMatched,
+            loaded.MovieMatched,
+            loaded.EpisodesBatched,
+            loaded.SeriesAdded,
+            loaded.ManualInteractionNeeded,
+        ];
+
+        foreach (var card in cards)
+        {
+            if (card.Fields is null)
+            {
+                card.Fields = [];
+                continue;
+            }
+
+            card.Fields = card.Fields.Where(f => f is not null).ToList();
+            foreach (var field in card.Fields)
+            {
+                field.Name ??= string.Empty;
+                field.Value ??= string.Empty;
+            }
+        }
 
         return loaded;
     }

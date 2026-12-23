@@ -42,7 +42,7 @@ public sealed class NotificationDispatcher : IDisposable
         foreach (var provider in providers)
         {
             if (provider is not null && !string.IsNullOrWhiteSpace(provider.Id))
-                _providers[provider.Id] = provider;
+                _providers[provider.Id.Trim()] = provider;
         }
 
         _logger = logger;
@@ -236,7 +236,7 @@ public sealed class NotificationDispatcher : IDisposable
         {
             await foreach (var item in lane.Channel.Reader.ReadAllAsync(shutdownToken).ConfigureAwait(false))
             {
-                if (!_providers.TryGetValue(item.Target.Type ?? string.Empty, out var provider))
+                if (!_providers.TryGetValue((item.Target.Type ?? string.Empty).Trim(), out var provider))
                 {
                     _logger.LogWarning(
                         "No notification provider registered for type '{ProviderType}' (target '{TargetName}', id '{TargetId}').",

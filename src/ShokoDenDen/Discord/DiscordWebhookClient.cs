@@ -5,8 +5,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
-using Shoko.Abstractions.Config;
-using ShokoDenDen.Configuration;
 
 namespace ShokoDenDen.Discord;
 
@@ -35,26 +33,21 @@ public sealed class DiscordWebhookClient
     };
 
     private readonly HttpClient _httpClient;
-    private readonly ConfigurationProvider<ShokoDenDenConfiguration> _configurationProvider;
     private readonly ILogger<DiscordWebhookClient> _logger;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscordWebhookClient"/> class.
     /// </summary>
     /// <param name="httpClient">Configured HTTP client instance.</param>
-    /// <param name="configurationProvider">Shoko configuration provider for <see cref="ShokoDenDenConfiguration"/>.</param>
     /// <param name="logger">Logger instance.</param>
     public DiscordWebhookClient(
         HttpClient httpClient,
-        ConfigurationProvider<ShokoDenDenConfiguration> configurationProvider,
         ILogger<DiscordWebhookClient> logger)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
-        ArgumentNullException.ThrowIfNull(configurationProvider);
         ArgumentNullException.ThrowIfNull(logger);
 
         _httpClient = httpClient;
-        _configurationProvider = configurationProvider;
         _logger = logger;
     }
 
@@ -82,23 +75,6 @@ public sealed class DiscordWebhookClient
 
         return uri.AbsolutePath.StartsWith(WebhookPathPrefix, StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrWhiteSpace(uri.AbsolutePath[WebhookPathPrefix.Length..]);
-    }
-
-    /// <summary>
-    /// Sends <paramref name="envelope"/> (including any local artwork attachments) to the webhook URL
-    /// configured in <see cref="ShokoDenDenConfiguration"/>.
-    /// </summary>
-    /// <param name="envelope">Notification envelope containing the payload and optional lazy attachment descriptors.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns><c>true</c> if Discord accepted the notification; otherwise <c>false</c>.</returns>
-    public Task<bool> SendNotificationAsync(NotificationEnvelope envelope, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(envelope);
-        var webhookUrl = _configurationProvider.Load().Targets?
-            .FirstOrDefault(t => t is { Enabled: true }
-                && string.Equals(t.Type, DiscordNotificationProvider.ProviderId, StringComparison.OrdinalIgnoreCase))
-            ?.Discord?.WebhookUrl;
-        return SendNotificationAsync(webhookUrl, envelope, cancellationToken);
     }
 
     /// <summary>

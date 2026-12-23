@@ -658,7 +658,7 @@ public class ShokoDenDenConfigurationTests : IDisposable
         var configService = DispatchProxy.Create<IConfigurationService, ConfigServiceProxy>();
         ((ConfigServiceProxy)(object)configService).GetConfig = () => config;
         var provider = new ConfigurationProvider<ShokoDenDenConfiguration>(configService);
-        var client = new DiscordWebhookClient(new HttpClient(handler), provider, new CapturingLogger<DiscordWebhookClient>());
+        var client = new DiscordWebhookClient(new HttpClient(handler), new CapturingLogger<DiscordWebhookClient>());
         var discordProvider = new DiscordNotificationProvider(client);
         var registeredProviders = providers?.ToArray() ?? [discordProvider];
 

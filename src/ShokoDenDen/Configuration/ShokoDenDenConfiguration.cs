@@ -22,12 +22,12 @@ namespace ShokoDenDen.Configuration;
 public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfiguration, IConfigurationWithCustomValidation<ShokoDenDenConfiguration>, IConfigurationWithMigrations
 {
     private const int CurrentSchemaVersion = 2;
-    private const int SampleEmbedColor = 0x57F287;
     private static readonly JsonSerializerOptions MigrationJsonOptions = new() { WriteIndented = true };
 
     /// <summary>
     /// Internal schema version used to guard one-time <c>v1.x</c> to <c>v2.0</c> migrations.
     /// </summary>
+    [Visibility(DisplayVisibility.Hidden)]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     /// <summary>
@@ -349,15 +349,11 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         }
     }
 
-    private static Dictionary<string, INotificationProvider> ResolveProviders(
-        IPluginManager? pluginManager,
-        bool includeSingleDiscordFallback)
+    internal static Dictionary<string, INotificationProvider> IndexProviders(
+        IEnumerable<INotificationProvider>? registered,
+        DiscordNotificationProvider? discordFallback = null)
     {
         var providersById = new Dictionary<string, INotificationProvider>(StringComparer.OrdinalIgnoreCase);
-        if (pluginManager is null)
-            return providersById;
-
-        var registered = pluginManager.GetService<IEnumerable<INotificationProvider>>();
         if (registered is not null)
         {
             foreach (var provider in registered)
@@ -367,15 +363,37 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
             }
         }
 
-        if (includeSingleDiscordFallback
-            && providersById.Count == 0
-            && pluginManager.GetService<DiscordNotificationProvider>() is { } discordProvider)
-        {
-            providersById[discordProvider.Id] = discordProvider;
-        }
+        if (providersById.Count == 0 && discordFallback is not null && !string.IsNullOrWhiteSpace(discordFallback.Id))
+            providersById[discordFallback.Id.Trim()] = discordFallback;
 
         return providersById;
     }
+
+    internal static RenderedNotification CreateSampleTestNotification(
+        NotificationTemplateSet templates,
+        ShokoDenDenConfiguration? config,
+        NotificationTargetConfiguration target)
+    {
+        var sampleTokens = TokenMapBuilder.CreateSampleTokenMap(
+            config?.ShokoWebUiBaseUrl,
+            target.SeriesTitleLanguageOverride,
+            target.EpisodeTitleLanguageOverride);
+        return TemplateRenderer.RenderNotification(
+            nameof(NotificationTemplateSet.EpisodeMatched),
+            templates.EpisodeMatched,
+            sampleTokens,
+            DiscordEmbedFormatter.ColorGreen,
+            RenderedNotification.ResolveAuthorName(target.InstanceName, config?.InstanceName));
+    }
+
+    private static Dictionary<string, INotificationProvider> ResolveProviders(
+        IPluginManager? pluginManager,
+        bool includeSingleDiscordFallback) =>
+        pluginManager is null
+            ? new Dictionary<string, INotificationProvider>(StringComparer.OrdinalIgnoreCase)
+            : IndexProviders(
+                pluginManager.GetService<IEnumerable<INotificationProvider>>(),
+                includeSingleDiscordFallback ? pluginManager.GetService<DiscordNotificationProvider>() : null);
 
     private static async Task<(string Label, bool Success)> TestTargetAsync(
         NotificationTargetConfiguration target,
@@ -414,16 +432,7 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
 
         try
         {
-            var sampleTokens = TokenMapBuilder.CreateSampleTokenMap(
-                context.Configuration?.ShokoWebUiBaseUrl,
-                target.SeriesTitleLanguageOverride,
-                target.EpisodeTitleLanguageOverride);
-            var notification = TemplateRenderer.RenderNotification(
-                "EpisodeMatched",
-                templates.EpisodeMatched,
-                sampleTokens,
-                SampleEmbedColor,
-                RenderedNotification.ResolveAuthorName(target.InstanceName, context.Configuration?.InstanceName));
+            var notification = CreateSampleTestNotification(templates, context.Configuration, target);
 
             var sent = await provider.SendAsync(target, notification, cancellationToken).ConfigureAwait(false);
             return (label, sent);

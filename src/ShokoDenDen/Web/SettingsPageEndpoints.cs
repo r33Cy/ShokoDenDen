@@ -53,7 +53,6 @@ internal static class SettingsPageEndpoints
     /// </summary>
     internal const int MaxTemplatesBodyBytes = 65_536;
 
-    private const int SampleEmbedColor = 0x57F287;
     private const string ResourceName = "ShokoDenDen.Web.settings.html";
 
     // PascalCase output matches templates.json; every card is required on PUT so a partial body cannot silently reset cards.
@@ -201,16 +200,7 @@ internal static class SettingsPageEndpoints
         }
 
         var templates = context.RequestServices.GetRequiredService<NotificationTemplateProvider>().GetTemplates();
-        var sampleTokens = TokenMapBuilder.CreateSampleTokenMap(
-            config.ShokoWebUiBaseUrl,
-            effectiveTarget.SeriesTitleLanguageOverride,
-            effectiveTarget.EpisodeTitleLanguageOverride);
-        var notification = TemplateRenderer.RenderNotification(
-            "EpisodeMatched",
-            templates.EpisodeMatched,
-            sampleTokens,
-            SampleEmbedColor,
-            RenderedNotification.ResolveAuthorName(effectiveTarget.InstanceName, config.InstanceName));
+        var notification = ShokoDenDenConfiguration.CreateSampleTestNotification(templates, config, effectiveTarget);
 
         using var timeoutCts = new CancellationTokenSource(timeout);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, timeoutCts.Token);
@@ -286,20 +276,10 @@ internal static class SettingsPageEndpoints
         });
     }
 
-    private static Dictionary<string, INotificationProvider> ResolveProviders(IServiceProvider services)
-    {
-        var providersById = new Dictionary<string, INotificationProvider>(StringComparer.OrdinalIgnoreCase);
-        foreach (var provider in services.GetServices<INotificationProvider>())
-        {
-            if (provider is not null && !string.IsNullOrWhiteSpace(provider.Id))
-                providersById[provider.Id.Trim()] = provider;
-        }
-
-        if (providersById.Count == 0 && services.GetService<DiscordNotificationProvider>() is { } discordProvider)
-            providersById[discordProvider.Id] = discordProvider;
-
-        return providersById;
-    }
+    private static Dictionary<string, INotificationProvider> ResolveProviders(IServiceProvider services) =>
+        ShokoDenDenConfiguration.IndexProviders(
+            services.GetServices<INotificationProvider>(),
+            services.GetService<DiscordNotificationProvider>());
 
     private static IReadOnlyList<TitleLanguageOption> BuildTitleLanguageOptions()
     {

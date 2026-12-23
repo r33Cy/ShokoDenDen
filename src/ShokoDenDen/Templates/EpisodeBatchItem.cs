@@ -12,9 +12,7 @@ namespace ShokoDenDen.Templates;
 /// <param name="FileSizeBytes">Video file size in bytes (0 when unavailable).</param>
 /// <param name="ReleaseGroup">Resolved release group name, if known.</param>
 /// <param name="Quality">Resolved media quality string, if known.</param>
-/// <param name="DefaultSeriesTitle">Shoko Server's default or preferred series title.</param>
 /// <param name="SeriesTitles">Snapshotted series title candidates captured on the event thread.</param>
-/// <param name="DefaultEpisodeTitle">Shoko Server's default or preferred episode title (null for multi-episode files).</param>
 /// <param name="EpisodeTitles">Snapshotted episode title candidates captured on the event thread.</param>
 /// <param name="SingleTokens">Full single-episode token map captured on the event thread for below-threshold rendering and batch series/link fields.</param>
 /// <param name="PosterImage">Series poster artwork reference, if available.</param>
@@ -27,9 +25,7 @@ public sealed record EpisodeBatchItem(
     long FileSizeBytes,
     string? ReleaseGroup,
     string? Quality,
-    string? DefaultSeriesTitle,
     IReadOnlyList<TitleCandidate> SeriesTitles,
-    string? DefaultEpisodeTitle,
     IReadOnlyList<TitleCandidate> EpisodeTitles,
     IReadOnlyDictionary<string, string?> SingleTokens,
     IImage? PosterImage,

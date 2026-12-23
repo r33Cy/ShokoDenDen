@@ -405,11 +405,8 @@ public class DiscordNotificationProviderTests
     {
         handler ??= new StubHttpMessageHandler((_, _) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
-        var configService = DispatchProxy.Create<IConfigurationService, StubConfigServiceProxy>();
-        var configProvider = new ConfigurationProvider<ShokoDenDenConfiguration>(configService);
         var client = new DiscordWebhookClient(
             new HttpClient(handler),
-            configProvider,
             NullLogger<DiscordWebhookClient>.Instance);
         return new DiscordNotificationProvider(client, imageManager);
     }
@@ -476,20 +473,6 @@ public class DiscordNotificationProviderTests
 
             return await responder(request, cancellationToken);
         }
-    }
-
-    private class StubConfigServiceProxy : DispatchProxy
-    {
-        private static readonly ConfigurationInfo DummyInfo =
-            (ConfigurationInfo)RuntimeHelpers.GetUninitializedObject(typeof(ConfigurationInfo));
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
-            targetMethod?.Name switch
-            {
-                nameof(IConfigurationService.GetConfigurationInfo) => DummyInfo,
-                nameof(IConfigurationService.Load) => new ShokoDenDenConfiguration(),
-                _ => null,
-            };
     }
 
     private class PropertyStubProxy : DispatchProxy

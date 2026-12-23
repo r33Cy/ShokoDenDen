@@ -509,6 +509,48 @@ public class NotificationTemplateProviderTests
         }
     }
 
+    [Fact]
+    public void GetTemplates_NullFieldEntriesAndNullNameOrValue_DropsNullEntriesAndCoercesToEmptyStrings()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("shokodenden-null-fields-");
+        try
+        {
+            var filePath = Path.Combine(tempDir.FullName, "templates.json");
+            File.WriteAllText(filePath, """
+                {
+                  "EpisodeMatched": {
+                    "Title": "Episode",
+                    "Fields": [
+                      null,
+                      { "Name": null, "Value": null, "Inline": true },
+                      { "Name": "Group", "Value": "{release.group}", "Inline": false }
+                    ]
+                  },
+                  "MovieMatched": {
+                    "Title": "Movie",
+                    "Fields": [null]
+                  }
+                }
+                """);
+
+            var provider = new NotificationTemplateProvider(filePath, new CapturingLogger<NotificationTemplateProvider>());
+            var loaded = provider.GetTemplates();
+
+            Assert.Equal(2, loaded.EpisodeMatched.Fields.Count);
+            Assert.All(loaded.EpisodeMatched.Fields, f => Assert.NotNull(f));
+            Assert.Equal(string.Empty, loaded.EpisodeMatched.Fields[0].Name);
+            Assert.Equal(string.Empty, loaded.EpisodeMatched.Fields[0].Value);
+            Assert.True(loaded.EpisodeMatched.Fields[0].Inline);
+            Assert.Equal("Group", loaded.EpisodeMatched.Fields[1].Name);
+            Assert.Equal("{release.group}", loaded.EpisodeMatched.Fields[1].Value);
+            Assert.Empty(loaded.MovieMatched.Fields);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
     private sealed class StubApplicationPaths(string configurationsPath) : IApplicationPaths
     {
         public string ApplicationPath => configurationsPath;

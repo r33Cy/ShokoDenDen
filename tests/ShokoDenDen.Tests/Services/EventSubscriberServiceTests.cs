@@ -2320,7 +2320,6 @@ public class EventSubscriberServiceTests : IDisposable
         var httpHandler = new RecordingHttpMessageHandler();
         var webhookClient = new DiscordWebhookClient(
             new HttpClient(httpHandler),
-            configProvider,
             new CapturingLogger<DiscordWebhookClient>());
         var discordProvider = new DiscordNotificationProvider(webhookClient, imageManager);
         _lastDispatcherLogger = new CapturingLogger<NotificationDispatcher>();

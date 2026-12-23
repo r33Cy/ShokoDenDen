@@ -21,7 +21,7 @@ namespace ShokoDenDen.Tests.Discord;
 public class DiscordEmbedFormatterTests
 {
     [Fact]
-    public void FormatVideoFileDetected_ReturnsBlueEnvelopeWithFilePathAndFolder()
+    public void BuildVideoFileDetectedNotification_ReturnsBlueEnvelopeWithFilePathAndFolder()
     {
         var folder = Stub<IManagedFolder>(new Dictionary<string, object?>
         {
@@ -30,7 +30,8 @@ public class DiscordEmbedFormatterTests
         var entry = new FileSystemEntry(Stub<IFileSystem>(), "/media/incoming/episode01.mkv", isDirectory: false);
         var args = new VideoFileDetectedEventArgs("incoming/episode01.mkv", entry, folder);
 
-        var envelope = DiscordEmbedFormatter.FormatVideoFileDetected(args);
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFileDetectedNotification(args));
 
         Assert.Empty(envelope.Attachments);
         var embed = Assert.Single(envelope.Payload.Embeds!);
@@ -45,7 +46,7 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatVideoFileHashed_ReturnsBlueEnvelopeWithFileSizeAndEd2k()
+    public void BuildVideoFileHashedNotification_ReturnsBlueEnvelopeWithFileSizeAndEd2k()
     {
         var folder = Stub<IManagedFolder>();
         var file = Stub<IVideoFile>(new Dictionary<string, object?>
@@ -67,7 +68,8 @@ public class DiscordEmbedFormatterTests
             Hashes = Array.Empty<IHashDigest>(),
         };
 
-        var envelope = DiscordEmbedFormatter.FormatVideoFileHashed(args, "Custom Node");
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFileHashedNotification(args, "Custom Node"));
 
         Assert.Empty(envelope.Attachments);
         var embed = Assert.Single(envelope.Payload.Embeds!);
@@ -81,7 +83,7 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatVideoFileRelocated_ReturnsYellowEnvelopeWithFromAndToPaths()
+    public void BuildVideoFileRelocatedNotification_ReturnsYellowEnvelopeWithFromAndToPaths()
     {
         var folder = Stub<IManagedFolder>();
         var file = Stub<IVideoFile>(new Dictionary<string, object?>
@@ -99,7 +101,8 @@ public class DiscordEmbedFormatterTests
             [],
             []);
 
-        var envelope = DiscordEmbedFormatter.FormatVideoFileRelocated(args);
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFileRelocatedNotification(args));
 
         Assert.Empty(envelope.Attachments);
         var embed = Assert.Single(envelope.Payload.Embeds!);
@@ -112,7 +115,7 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatVideoFileDeleted_ReturnsRedEnvelopeWithFileAndPath()
+    public void BuildVideoFileDeletedNotification_ReturnsRedEnvelopeWithFileAndPath()
     {
         var folder = Stub<IManagedFolder>();
         var file = Stub<IVideoFile>(new Dictionary<string, object?>
@@ -122,7 +125,8 @@ public class DiscordEmbedFormatterTests
         });
         var args = new VideoFileEventArgs("Series/deleted-ep.mkv", folder, file, Stub<IVideo>());
 
-        var envelope = DiscordEmbedFormatter.FormatVideoFileDeleted(args, keptCopy: null);
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFileDeletedNotification(args, keptCopy: null));
 
         Assert.Empty(envelope.Attachments);
         var embed = Assert.Single(envelope.Payload.Embeds!);
@@ -135,7 +139,7 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatReleaseDeleted_WithVideo_ReturnsAmberEnvelopeWithAllDetails()
+    public void BuildReleaseDeletedNotification_WithVideo_ReturnsAmberEnvelopeWithAllDetails()
     {
         var video = Stub<IVideo>(new Dictionary<string, object?>
         {
@@ -153,8 +157,9 @@ public class DiscordEmbedFormatterTests
             }),
         });
 
-        var envelope = DiscordEmbedFormatter.FormatReleaseDeleted(
-            new VideoReleaseDeletedEventArgs { Video = video, ReleaseInfo = releaseInfo, NewReleaseInfo = null });
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildReleaseDeletedNotification(
+                new VideoReleaseDeletedEventArgs { Video = video, ReleaseInfo = releaseInfo, NewReleaseInfo = null }));
 
         Assert.Empty(envelope.Attachments);
         var embed = Assert.Single(envelope.Payload.Embeds!);
@@ -169,7 +174,7 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatReleaseDeleted_WithNullVideo_FallsBackToOriginalFilenameWithoutThrowing()
+    public void BuildReleaseDeletedNotification_WithNullVideo_FallsBackToOriginalFilenameWithoutThrowing()
     {
         var releaseInfo = Stub<IReleaseInfo>(new Dictionary<string, object?>
         {
@@ -177,8 +182,9 @@ public class DiscordEmbedFormatterTests
             [nameof(IReleaseInfo.OriginalFilename)] = "[Group] Original.mkv",
         });
 
-        var envelope = DiscordEmbedFormatter.FormatReleaseDeleted(
-            new VideoReleaseDeletedEventArgs { Video = null, ReleaseInfo = releaseInfo, NewReleaseInfo = null });
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildReleaseDeletedNotification(
+                new VideoReleaseDeletedEventArgs { Video = null, ReleaseInfo = releaseInfo, NewReleaseInfo = null }));
 
         var embed = Assert.Single(envelope.Payload.Embeds!);
         Assert.Equal("Release Deleted", embed.Title);
@@ -188,15 +194,16 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatReleaseDeleted_WithDistinctRelativePath_IncludesPathFieldAndOmitsWhenEqual()
+    public void BuildReleaseDeletedNotification_WithDistinctRelativePath_IncludesPathFieldAndOmitsWhenEqual()
     {
         var nestedFile = StubFile(id: 1, fileName: "ep01.mkv", relativePath: "Anime/Show/ep01.mkv");
         var nestedVideo = Stub<IVideo>(new Dictionary<string, object?>
         {
             [nameof(IVideo.Files)] = new[] { nestedFile },
         });
-        var nestedEmbed = Assert.Single(DiscordEmbedFormatter.FormatReleaseDeleted(
-            new VideoReleaseDeletedEventArgs { Video = nestedVideo, ReleaseInfo = Stub<IReleaseInfo>(), NewReleaseInfo = null }).Payload.Embeds!);
+        var nestedEmbed = Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildReleaseDeletedNotification(
+                new VideoReleaseDeletedEventArgs { Video = nestedVideo, ReleaseInfo = Stub<IReleaseInfo>(), NewReleaseInfo = null })).Payload.Embeds!);
         AssertField(nestedEmbed, "File", "ep01.mkv");
         AssertField(nestedEmbed, "Path", "Anime/Show/ep01.mkv");
 
@@ -205,25 +212,22 @@ public class DiscordEmbedFormatterTests
         {
             [nameof(IVideo.Files)] = new[] { rootFile },
         });
-        var rootEmbed = Assert.Single(DiscordEmbedFormatter.FormatReleaseDeleted(
-            new VideoReleaseDeletedEventArgs { Video = rootVideo, ReleaseInfo = Stub<IReleaseInfo>(), NewReleaseInfo = null }).Payload.Embeds!);
+        var rootEmbed = Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildReleaseDeletedNotification(
+                new VideoReleaseDeletedEventArgs { Video = rootVideo, ReleaseInfo = Stub<IReleaseInfo>(), NewReleaseInfo = null })).Payload.Embeds!);
         AssertField(rootEmbed, "File", "ep02.mkv");
         Assert.DoesNotContain(rootEmbed.Fields!, f => f.Name == "Path");
     }
 
     [Fact]
-    public void FormatSeriesRemoved_ReturnsRedEnvelopeWithTitleYearTypeAndShokoId()
+    public void BuildSeriesRemovedNotification_ReturnsRedEnvelopeWithTitleYearTypeAndShokoId()
     {
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.Title)] = "Frieren",
-            [nameof(IShokoSeries.AirDate)] = new PartialDateOnly(new DateTime(2023, 9, 29)),
-            [nameof(IShokoSeries.Type)] = AnimeType.TV,
-            [nameof(IShokoSeries.LocalID)] = 42,
-        });
-
-        var envelope = DiscordEmbedFormatter.FormatSeriesRemoved(
-            new SeriesInfoUpdatedEventArgs(series, UpdateReason.Removed));
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildSeriesRemovedNotification(
+                "Frieren",
+                2023,
+                AnimeType.TV,
+                42));
 
         Assert.Empty(envelope.Attachments);
         var embed = Assert.Single(envelope.Payload.Embeds!);
@@ -235,36 +239,10 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatReleaseSaved_TemplatedSeries_UsesEpisodeMatchedAndAttachesPosterAndEpisodeBackdrop()
+    public void FromRenderedNotification_TemplatedEpisode_AttachesPosterAndEpisodeBackdrop()
     {
         var seriesPoster = StubImage("/cache/series-poster.png", "image/png", isAvailable: true);
-        var seriesBackdrop = StubImage("/cache/series-backdrop.jpg", "image/jpeg", isAvailable: true);
         var episodeBackdrop = StubImage("/cache/ep-backdrop.webp", "application/octet-stream", isAvailable: true);
-
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.Title)] = "Frieren: Beyond Journey's End",
-            [nameof(IShokoSeries.Type)] = AnimeType.TV,
-            [nameof(IShokoSeries.PrimaryImage)] = seriesPoster,
-            [nameof(IShokoSeries.BackdropImage)] = seriesBackdrop,
-        });
-        var episode = Stub<IShokoEpisode>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoEpisode.Type)] = EpisodeType.Episode,
-            [nameof(IShokoEpisode.EpisodeNumber)] = 7,
-            [nameof(IShokoEpisode.Title)] = "Like a Fairy Tale",
-            [nameof(IShokoEpisode.BackdropImage)] = episodeBackdrop,
-        });
-        var video = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.Series)] = new IShokoSeries[] { series },
-            [nameof(IVideo.Episodes)] = new IShokoEpisode[] { episode },
-        });
-        var args = new VideoReleaseSavedEventArgs
-        {
-            Video = video,
-            ReleaseInfo = Stub<IReleaseInfo>(),
-        };
         var templates = NotificationTemplateSet.CreateDefaults();
         var tokens = new Dictionary<string, string?>
         {
@@ -274,7 +252,14 @@ public class DiscordEmbedFormatterTests
         };
 
         var before = DateTimeOffset.UtcNow.AddSeconds(-1);
-        var envelope = DiscordEmbedFormatter.FormatReleaseSaved(args, templates, tokens);
+        var notification = TemplateRenderer.RenderNotification(
+            nameof(NotificationTemplateSet.EpisodeMatched),
+            templates.EpisodeMatched,
+            tokens,
+            DiscordEmbedFormatter.ColorGreen,
+            posterImage: seriesPoster,
+            backdropImage: episodeBackdrop);
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(notification);
         var after = DateTimeOffset.UtcNow.AddSeconds(1);
 
         var embed = Assert.Single(envelope.Payload.Embeds!);
@@ -307,35 +292,22 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatReleaseSaved_TemplatedSeries_FallsBackToSeriesBackdropAndSkipsUnavailableImages()
+    public void FromRenderedNotification_SkipsUnavailableImagesAndTrimsAuthor()
     {
         var unavailablePoster = StubImage("/cache/missing.jpg", "image/jpeg", isAvailable: false);
-        var unavailableEpisodeBackdrop = StubImage("/cache/ep-missing.jpg", "image/jpeg", isAvailable: false);
         var seriesBackdrop = StubImage("/cache/series-backdrop.jpg", "image/jpeg", isAvailable: true);
-
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.Type)] = AnimeType.TV,
-            [nameof(IShokoSeries.PrimaryImage)] = unavailablePoster,
-            [nameof(IShokoSeries.BackdropImage)] = seriesBackdrop,
-        });
-        var episode = Stub<IShokoEpisode>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoEpisode.BackdropImage)] = unavailableEpisodeBackdrop,
-        });
-        var video = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.Series)] = new IShokoSeries[] { series },
-            [nameof(IVideo.Episodes)] = new IShokoEpisode[] { episode },
-        });
         var templates = NotificationTemplateSet.CreateDefaults();
         var tokens = new Dictionary<string, string?> { ["embed.title"] = "Test Series - Episode 1" };
 
-        var envelope = DiscordEmbedFormatter.FormatReleaseSaved(
-            new VideoReleaseSavedEventArgs { Video = video, ReleaseInfo = Stub<IReleaseInfo>() },
-            templates,
+        var notification = TemplateRenderer.RenderNotification(
+            nameof(NotificationTemplateSet.EpisodeMatched),
+            templates.EpisodeMatched,
             tokens,
-            instanceName: "  Home Shoko  ");
+            DiscordEmbedFormatter.ColorGreen,
+            authorName: "  Home Shoko  ",
+            posterImage: unavailablePoster,
+            backdropImage: seriesBackdrop);
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(notification);
 
         var embed = Assert.Single(envelope.Payload.Embeds!);
         Assert.Equal("Home Shoko", embed.Author?.Name);
@@ -348,29 +320,11 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatReleaseSaved_TemplatedMovie_UsesMovieMatchedAndSeriesArtwork()
+    public void FromRenderedNotification_MovieWithInvalidColor_UsesFallbackColorAndSeriesArtwork()
     {
         var moviePoster = StubImage("/cache/movie-poster.jpg", "image/jpeg", isAvailable: true);
         var movieBackdrop = StubImage("/cache/movie-backdrop.jpg", "image/jpeg", isAvailable: true);
-        var episodeBackdrop = StubImage("/cache/ep-backdrop.jpg", "image/jpeg", isAvailable: true);
-
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.Type)] = AnimeType.Movie,
-            [nameof(IShokoSeries.PrimaryImage)] = moviePoster,
-            [nameof(IShokoSeries.BackdropImage)] = movieBackdrop,
-        });
-        var episode = Stub<IShokoEpisode>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoEpisode.BackdropImage)] = episodeBackdrop,
-        });
-        var video = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.Series)] = new IShokoSeries[] { series },
-            [nameof(IVideo.Episodes)] = new IShokoEpisode[] { episode },
-        });
         var templates = NotificationTemplateSet.CreateDefaults();
-        templates.EpisodeMatched.Title = "WRONG TEMPLATE";
         templates.MovieMatched.Color = "not-a-color";
         var tokens = new Dictionary<string, string?>
         {
@@ -379,10 +333,14 @@ public class DiscordEmbedFormatterTests
             ["series.overview"] = "Movie synopsis.",
         };
 
-        var envelope = DiscordEmbedFormatter.FormatReleaseSaved(
-            new VideoReleaseSavedEventArgs { Video = video, ReleaseInfo = Stub<IReleaseInfo>() },
-            templates,
-            tokens);
+        var notification = TemplateRenderer.RenderNotification(
+            nameof(NotificationTemplateSet.MovieMatched),
+            templates.MovieMatched,
+            tokens,
+            DiscordEmbedFormatter.ColorGreen,
+            posterImage: moviePoster,
+            backdropImage: movieBackdrop);
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(notification);
 
         var embed = Assert.Single(envelope.Payload.Embeds!);
         Assert.Equal("Suzume (2022)", embed.Title);
@@ -394,26 +352,20 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatReleaseSaved_TemplatedWithArtworkDisabled_OmitsAttachments()
+    public void FromRenderedNotification_WithArtworkDisabledOnTemplate_OmitsAttachments()
     {
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.Type)] = AnimeType.TV,
-            [nameof(IShokoSeries.PrimaryImage)] = StubImage("/cache/poster.jpg", "image/jpeg", isAvailable: true),
-            [nameof(IShokoSeries.BackdropImage)] = StubImage("/cache/backdrop.jpg", "image/jpeg", isAvailable: true),
-        });
-        var video = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.Series)] = new IShokoSeries[] { series },
-        });
         var templates = NotificationTemplateSet.CreateDefaults();
         templates.EpisodeMatched.ShowPoster = false;
         templates.EpisodeMatched.ShowBackdrop = false;
 
-        var envelope = DiscordEmbedFormatter.FormatReleaseSaved(
-            new VideoReleaseSavedEventArgs { Video = video, ReleaseInfo = Stub<IReleaseInfo>() },
-            templates,
-            new Dictionary<string, string?> { ["embed.title"] = "Title" });
+        var notification = TemplateRenderer.RenderNotification(
+            nameof(NotificationTemplateSet.EpisodeMatched),
+            templates.EpisodeMatched,
+            new Dictionary<string, string?> { ["embed.title"] = "Title" },
+            DiscordEmbedFormatter.ColorGreen,
+            posterImage: StubImage("/cache/poster.jpg", "image/jpeg", isAvailable: true),
+            backdropImage: StubImage("/cache/backdrop.jpg", "image/jpeg", isAvailable: true));
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(notification);
 
         var embed = Assert.Single(envelope.Payload.Embeds!);
         Assert.Null(embed.Thumbnail);
@@ -422,71 +374,57 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatReleaseSaved_TemplatedMultiEpisodeAndMissingSeries_UsesSeriesBackdropAndHandlesEmptySeries()
+    public void FromRenderedNotification_EmptyContentTypeAndNoArtwork_InfersJpegAndHandlesNullImages()
     {
         var seriesBackdrop = StubImage("/cache/series-backdrop.jpg", "", isAvailable: true);
-        var episode1Backdrop = StubImage("/cache/ep1-backdrop.png", "image/png", isAvailable: true);
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.Type)] = AnimeType.TV,
-            [nameof(IShokoSeries.BackdropImage)] = seriesBackdrop,
-        });
-        var ep1 = Stub<IShokoEpisode>(new Dictionary<string, object?> { [nameof(IShokoEpisode.BackdropImage)] = episode1Backdrop });
-        var ep2 = Stub<IShokoEpisode>();
-        var multiEpisodeVideo = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.Series)] = new IShokoSeries[] { series },
-            [nameof(IVideo.Episodes)] = new IShokoEpisode[] { ep1, ep2 },
-        });
         var templates = NotificationTemplateSet.CreateDefaults();
         var tokens = new Dictionary<string, string?> { ["embed.title"] = "Multi-Ep" };
 
-        var multiEnvelope = DiscordEmbedFormatter.FormatReleaseSaved(
-            new VideoReleaseSavedEventArgs { Video = multiEpisodeVideo, ReleaseInfo = Stub<IReleaseInfo>() },
-            templates,
-            tokens);
+        var withBackdrop = DiscordEmbedFormatter.FromRenderedNotification(
+            TemplateRenderer.RenderNotification(
+                nameof(NotificationTemplateSet.EpisodeMatched),
+                templates.EpisodeMatched,
+                tokens,
+                DiscordEmbedFormatter.ColorGreen,
+                backdropImage: seriesBackdrop));
 
-        var attachment = Assert.Single(multiEnvelope.Attachments);
+        var attachment = Assert.Single(withBackdrop.Attachments);
         Assert.Equal("backdrop.jpg", attachment.FileName);
         Assert.Equal("image/jpeg", attachment.ContentType);
         Assert.Equal("/cache/series-backdrop.jpg", attachment.LocalPath);
 
-        var orphanEnvelope = DiscordEmbedFormatter.FormatReleaseSaved(
-            new VideoReleaseSavedEventArgs { Video = Stub<IVideo>(), ReleaseInfo = Stub<IReleaseInfo>() },
-            templates,
-            tokens);
+        var withoutArtwork = DiscordEmbedFormatter.FromRenderedNotification(
+            TemplateRenderer.RenderNotification(
+                nameof(NotificationTemplateSet.EpisodeMatched),
+                templates.EpisodeMatched,
+                tokens,
+                DiscordEmbedFormatter.ColorGreen));
 
-        Assert.Empty(orphanEnvelope.Attachments);
-        Assert.Equal(0x57F287, Assert.Single(orphanEnvelope.Payload.Embeds!).Color);
+        Assert.Empty(withoutArtwork.Attachments);
+        Assert.Equal(0x57F287, Assert.Single(withoutArtwork.Payload.Embeds!).Color);
     }
 
     [Fact]
-    public void FormatReleaseSaved_ExtensionlessPathAndLongAuthor_InfersExtensionFromContentTypeAndClampsAuthor()
+    public void FromRenderedNotification_ExtensionlessPathAndLongAuthor_InfersExtensionFromContentTypeAndClampsAuthor()
     {
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.Type)] = AnimeType.TV,
-            [nameof(IShokoSeries.PrimaryImage)] = StubImage("/cache/poster-blob", "image/gif", isAvailable: true),
-        });
-        var video = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.Series)] = new IShokoSeries[] { series },
-        });
         var longInstanceName = new string('A', 300);
-
-        var releaseEnvelope = DiscordEmbedFormatter.FormatReleaseSaved(
-            new VideoReleaseSavedEventArgs { Video = video, ReleaseInfo = Stub<IReleaseInfo>() },
-            NotificationTemplateSet.CreateDefaults(),
-            new Dictionary<string, string?> { ["embed.title"] = "Test" },
-            longInstanceName);
+        var releaseEnvelope = DiscordEmbedFormatter.FromRenderedNotification(
+            TemplateRenderer.RenderNotification(
+                nameof(NotificationTemplateSet.EpisodeMatched),
+                NotificationTemplateSet.CreateDefaults().EpisodeMatched,
+                new Dictionary<string, string?> { ["embed.title"] = "Test" },
+                DiscordEmbedFormatter.ColorGreen,
+                authorName: longInstanceName,
+                posterImage: StubImage("/cache/poster-blob", "image/gif", isAvailable: true)));
 
         var poster = Assert.Single(releaseEnvelope.Attachments);
         Assert.Equal("poster.gif", poster.FileName);
         Assert.Equal("image/gif", poster.ContentType);
 
-        var fileEnvelope = DiscordEmbedFormatter.FormatVideoFileDetected(
-            new VideoFileDetectedEventArgs("ep.mkv", new FileSystemEntry(Stub<IFileSystem>(), "/media/ep.mkv", false), Stub<IManagedFolder>()),
-            longInstanceName);
+        var fileEnvelope = DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFileDetectedNotification(
+                new VideoFileDetectedEventArgs("ep.mkv", new FileSystemEntry(Stub<IFileSystem>(), "/media/ep.mkv", false), Stub<IManagedFolder>()),
+                longInstanceName));
 
         var fileAuthor = Assert.Single(fileEnvelope.Payload.Embeds!).Author?.Name;
         Assert.NotNull(fileAuthor);
@@ -495,18 +433,10 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatSeriesAdded_Templated_UsesSeriesAddedTemplateAndAttachesSeriesArtwork()
+    public void FromRenderedNotification_SeriesAddedTemplate_AttachesSeriesArtwork()
     {
         var seriesPoster = StubImage("/cache/series-poster.jpg", "image/jpeg", isAvailable: true);
         var seriesBackdrop = StubImage("/cache/series-backdrop.png", "image/png", isAvailable: true);
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.Title)] = "Dungeon Meshi",
-            [nameof(IShokoSeries.Type)] = AnimeType.TV,
-            [nameof(IShokoSeries.PrimaryImage)] = seriesPoster,
-            [nameof(IShokoSeries.BackdropImage)] = seriesBackdrop,
-        });
-        var args = new SeriesInfoUpdatedEventArgs(series, UpdateReason.Added);
         var templates = NotificationTemplateSet.CreateDefaults();
         var tokens = new Dictionary<string, string?>
         {
@@ -516,7 +446,15 @@ public class DiscordEmbedFormatterTests
             ["series.type"] = "TV",
         };
 
-        var envelope = DiscordEmbedFormatter.FormatSeriesAdded(args, templates, tokens, "Custom Shoko");
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            TemplateRenderer.RenderNotification(
+                nameof(NotificationTemplateSet.SeriesAdded),
+                templates.SeriesAdded,
+                tokens,
+                DiscordEmbedFormatter.ColorGreen,
+                authorName: "Custom Shoko",
+                posterImage: seriesPoster,
+                backdropImage: seriesBackdrop));
 
         var embed = Assert.Single(envelope.Payload.Embeds!);
         Assert.Equal("Dungeon Meshi", embed.Title);
@@ -532,16 +470,9 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatMappingFailed_Templated_UsesAmberAndNeverAttachesArtwork()
+    public void FromRenderedNotification_MappingFailedTemplate_UsesAmberAndOmitsArtworkWhenNotProvided()
     {
-        var video = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.EarliestKnownName)] = "unmatched-file.mkv",
-        });
-        var args = CreateSearchCompletedArgs(video, new InvalidOperationException("No match found."));
         var templates = NotificationTemplateSet.CreateDefaults();
-        templates.ManualInteractionNeeded.ShowPoster = true;
-        templates.ManualInteractionNeeded.ShowBackdrop = true;
         templates.ManualInteractionNeeded.Color = "";
         var tokens = new Dictionary<string, string?>
         {
@@ -550,7 +481,12 @@ public class DiscordEmbedFormatterTests
             ["error.message"] = "No match found.",
         };
 
-        var envelope = DiscordEmbedFormatter.FormatMappingFailed(args, templates, tokens);
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            TemplateRenderer.RenderNotification(
+                nameof(NotificationTemplateSet.ManualInteractionNeeded),
+                templates.ManualInteractionNeeded,
+                tokens,
+                DiscordEmbedFormatter.ColorOrange));
 
         var embed = Assert.Single(envelope.Payload.Embeds!);
         Assert.Equal("unmatched-file.mkv", embed.Title);
@@ -565,7 +501,7 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatEpisodesBatched_Templated_UsesEpisodesBatchedTemplateAndAttachesSeriesArtwork()
+    public void FromRenderedNotification_EpisodesBatchedTemplate_AttachesSeriesArtwork()
     {
         var seriesPoster = StubImage("/cache/batch-poster.jpg", "image/jpeg", isAvailable: true);
         var seriesBackdrop = StubImage("/cache/batch-backdrop.png", "image/png", isAvailable: true);
@@ -583,12 +519,15 @@ public class DiscordEmbedFormatterTests
             ["links"] = "[AniDB](https://anidb.net/anime/17617)",
         };
 
-        var envelope = DiscordEmbedFormatter.FormatEpisodesBatched(
-            templates,
-            tokens,
-            "My Shoko",
-            seriesPoster,
-            seriesBackdrop);
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            TemplateRenderer.RenderNotification(
+                nameof(NotificationTemplateSet.EpisodesBatched),
+                templates.EpisodesBatched,
+                tokens,
+                DiscordEmbedFormatter.ColorGreen,
+                authorName: "My Shoko",
+                posterImage: seriesPoster,
+                backdropImage: seriesBackdrop));
 
         var embed = Assert.Single(envelope.Payload.Embeds!);
         Assert.Equal("Frieren (2023)", embed.Title);
@@ -608,13 +547,17 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void TestNotification_Templated_RendersSampleTokensThroughEpisodeMatchedTemplate()
+    public void CreateSampleTestNotification_RendersSampleTokensThroughEpisodeMatchedTemplate()
     {
         var templates = NotificationTemplateSet.CreateDefaults();
         templates.EpisodeMatched.Title = "Custom Preview: {series.title}";
         templates.EpisodeMatched.Color = "#3498DB";
 
-        var envelope = DiscordEmbedFormatter.TestNotification(templates, instanceName: "Test Instance");
+        var notification = ShokoDenDen.Configuration.ShokoDenDenConfiguration.CreateSampleTestNotification(
+            templates,
+            new ShokoDenDen.Configuration.ShokoDenDenConfiguration(),
+            new ShokoDenDen.Configuration.NotificationTargetConfiguration { InstanceName = "Test Instance" });
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(notification);
 
         var embed = Assert.Single(envelope.Payload.Embeds!);
         Assert.Equal("Custom Preview: Frieren: Beyond Journey's End", embed.Title);
@@ -631,52 +574,21 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatMethods_WithNullArgs_ThrowArgumentNullException()
+    public void BuildAndConvertMethods_WithNullArgs_ThrowArgumentNullException()
     {
-        var templates = NotificationTemplateSet.CreateDefaults();
-        var tokens = new Dictionary<string, string?>();
-        var releaseArgs = new VideoReleaseSavedEventArgs { Video = Stub<IVideo>(), ReleaseInfo = Stub<IReleaseInfo>() };
-        var mappingArgs = CreateSearchCompletedArgs(Stub<IVideo>(), exception: null);
-        var seriesArgs = new SeriesInfoUpdatedEventArgs(Stub<IShokoSeries>(), UpdateReason.Added);
-
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatReleaseSaved(null!, templates, tokens));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatReleaseSaved(releaseArgs, null!, tokens));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatReleaseSaved(releaseArgs, templates, null!));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatMappingFailed(null!, templates, tokens));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatMappingFailed(mappingArgs, null!, tokens));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatMappingFailed(mappingArgs, templates, null!));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileDetected(null!));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileHashed(null!));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileRelocated(null!));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFileDeleted(null!, keptCopy: null));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatReleaseDeleted(null!));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesRemoved(null!));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(null!, templates, tokens));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(seriesArgs, null!, tokens));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatSeriesAdded(seriesArgs, templates, null!));
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.TestNotification(null!));
+        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FromRenderedNotification(null!));
+        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.BuildVideoFileDetectedNotification(null!));
+        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.BuildVideoFileHashedNotification(null!));
+        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.BuildVideoFileRelocatedNotification(null!));
+        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.BuildVideoFileDeletedNotification(null!, keptCopy: null));
+        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.BuildReleaseDeletedNotification(null!));
     }
 
     [Fact]
-    public void FormatReleaseSaved_WithRemoteImageManager_UsesPublicHttpsUrlsAndZeroAttachments()
+    public void FromRenderedNotification_WithRemoteImageManager_UsesPublicHttpsUrlsAndZeroAttachments()
     {
         var seriesPoster = StubRemoteImage(MetadataSource.AniDB, "12345.jpg", isAvailable: false);
         var episodeBackdrop = StubRemoteImage(MetadataSource.TMDB, "/abcBackdrop.jpg", isAvailable: false);
-
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.Type)] = AnimeType.TV,
-            [nameof(IShokoSeries.PrimaryImage)] = seriesPoster,
-        });
-        var episode = Stub<IShokoEpisode>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoEpisode.BackdropImage)] = episodeBackdrop,
-        });
-        var video = Stub<IVideo>(new Dictionary<string, object?>
-        {
-            [nameof(IVideo.Series)] = new IShokoSeries[] { series },
-            [nameof(IVideo.Episodes)] = new IShokoEpisode[] { episode },
-        });
         var imageManager = StubImageManager(new Dictionary<MetadataSource, string?>
         {
             [MetadataSource.AniDB] = "https://cdn.anidb.net/images/main/{0}",
@@ -685,10 +597,14 @@ public class DiscordEmbedFormatterTests
         var templates = NotificationTemplateSet.CreateDefaults();
         var tokens = new Dictionary<string, string?> { ["embed.title"] = "Frieren - Episode 7" };
 
-        var envelope = DiscordEmbedFormatter.FormatReleaseSaved(
-            new VideoReleaseSavedEventArgs { Video = video, ReleaseInfo = Stub<IReleaseInfo>() },
-            templates,
-            tokens,
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            TemplateRenderer.RenderNotification(
+                nameof(NotificationTemplateSet.EpisodeMatched),
+                templates.EpisodeMatched,
+                tokens,
+                DiscordEmbedFormatter.ColorGreen,
+                posterImage: seriesPoster,
+                backdropImage: episodeBackdrop),
             imageManager: imageManager);
 
         var embed = Assert.Single(envelope.Payload.Embeds!);
@@ -698,7 +614,7 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatSeriesAdded_WithRemoteAndLocalFallback_PrefersRemoteUrlsAndFallsBackToLocalAttachments()
+    public void FromRenderedNotification_WithRemoteAndLocalFallback_PrefersRemoteUrlsAndFallsBackToLocalAttachments()
     {
         var remotePoster = StubRemoteImage(MetadataSource.AniDB, "999.png", isAvailable: true, localPath: "/cache/poster.png");
         var localBackdrop = Stub<IImage>(new Dictionary<string, object?>
@@ -709,11 +625,6 @@ public class DiscordEmbedFormatterTests
             [nameof(IImage.ContentType)] = "image/jpeg",
             [nameof(IImage.IsAvailable)] = true,
         });
-        var series = Stub<IShokoSeries>(new Dictionary<string, object?>
-        {
-            [nameof(IShokoSeries.PrimaryImage)] = remotePoster,
-            [nameof(IShokoSeries.BackdropImage)] = localBackdrop,
-        });
         var imageManager = StubImageManager(new Dictionary<MetadataSource, string?>
         {
             [MetadataSource.AniDB] = "https://cdn.anidb.net/images/main/{0}",
@@ -722,10 +633,14 @@ public class DiscordEmbedFormatterTests
         var templates = NotificationTemplateSet.CreateDefaults();
         var tokens = new Dictionary<string, string?> { ["embed.title"] = "The Prince of Tennis II" };
 
-        var envelope = DiscordEmbedFormatter.FormatSeriesAdded(
-            new SeriesInfoUpdatedEventArgs(series, UpdateReason.Added),
-            templates,
-            tokens,
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            TemplateRenderer.RenderNotification(
+                nameof(NotificationTemplateSet.SeriesAdded),
+                templates.SeriesAdded,
+                tokens,
+                DiscordEmbedFormatter.ColorGreen,
+                posterImage: remotePoster,
+                backdropImage: localBackdrop),
             imageManager: imageManager);
 
         var embed = Assert.Single(envelope.Payload.Embeds!);
@@ -735,24 +650,43 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("/cache/user-backdrop.jpg", attachment.LocalPath);
     }
 
+    [Fact]
+    public void CanResolveImage_ChecksRemoteTemplateUrlAndLocalAvailability()
+    {
+        var remoteImage = StubRemoteImage(MetadataSource.TMDB, "/abc.jpg", isAvailable: false);
+        var unavailableLocal = StubImage("/cache/missing.jpg", "image/jpeg", isAvailable: false);
+        var availableLocal = StubImage("/cache/ok.jpg", "image/jpeg", isAvailable: true);
+        var imageManager = StubImageManager(new Dictionary<MetadataSource, string?>
+        {
+            [MetadataSource.TMDB] = "https://image.tmdb.org/t/p/original{0}",
+        });
+
+        Assert.True(DiscordEmbedFormatter.CanResolveImage(remoteImage, imageManager));
+        Assert.False(DiscordEmbedFormatter.CanResolveImage(remoteImage, imageManager: null));
+        Assert.False(DiscordEmbedFormatter.CanResolveImage(unavailableLocal, imageManager));
+        Assert.True(DiscordEmbedFormatter.CanResolveImage(availableLocal, imageManager));
+    }
+
     [Theory]
     [InlineData("[SubsPlease] Episode 02.mkv")]
     [InlineData("/[SubsPlease] Episode 02.mkv")]
     [InlineData("\\[SubsPlease] Episode 02.mkv")]
-    public void FormatVideoFileDetectedAndDeleted_RootFileWithoutSubfolder_OmitsRedundantPathField(string relativePath)
+    public void BuildVideoFileDetectedAndDeleted_RootFileWithoutSubfolder_OmitsRedundantPathField(string relativePath)
     {
         var folder = Stub<IManagedFolder>(new Dictionary<string, object?> { [nameof(IManagedFolder.Name)] = "Drop" });
         var entry = new FileSystemEntry(Stub<IFileSystem>(), $"/drop/{Path.GetFileName(relativePath)}", isDirectory: false);
-        var detected = DiscordEmbedFormatter.FormatVideoFileDetected(new VideoFileDetectedEventArgs(relativePath, entry, folder));
+        var detected = DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFileDetectedNotification(new VideoFileDetectedEventArgs(relativePath, entry, folder)));
 
         var detectedEmbed = Assert.Single(detected.Payload.Embeds!);
         AssertField(detectedEmbed, "File", "[SubsPlease] Episode 02.mkv");
         AssertField(detectedEmbed, "Folder", "Drop", expectedInline: true);
         Assert.DoesNotContain(detectedEmbed.Fields!, f => f.Name == "Path");
 
-        var deleted = DiscordEmbedFormatter.FormatVideoFileDeleted(
-            new VideoFileEventArgs(relativePath, folder, Stub<IVideoFile>(), Stub<IVideo>()),
-            keptCopy: null);
+        var deleted = DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFileDeletedNotification(
+                new VideoFileEventArgs(relativePath, folder, Stub<IVideoFile>(), Stub<IVideo>()),
+                keptCopy: null));
         var deletedEmbed = Assert.Single(deleted.Payload.Embeds!);
         AssertField(deletedEmbed, "File", "[SubsPlease] Episode 02.mkv");
         Assert.DoesNotContain(deletedEmbed.Fields!, f => f.Name == "Path");
@@ -819,11 +753,12 @@ public class DiscordEmbedFormatterTests
     [InlineData("VideoFileDeleted", "Video Files Deleted (3)", 0xED4245)]
     [InlineData("SearchCompleted", "Manual Interaction Needed (3)", 0xE67E22)]
     [InlineData("ReleaseDeleted", "Releases Deleted (3)", 0xE67E22)]
-    public void FormatVideoFilesBatched_UsesPluralTitleCountAndSingleCardColour(string eventName, string expectedTitle, int expectedColour)
+    public void BuildVideoFilesBatchedNotification_UsesPluralTitleCountAndSingleCardColour(string eventName, string expectedTitle, int expectedColour)
     {
         var items = CreateFileItems(eventName, 3);
 
-        var envelope = DiscordEmbedFormatter.FormatVideoFilesBatched(eventName, items, "Custom Node");
+        var envelope = DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFilesBatchedNotification(eventName, items, "Custom Node"));
 
         Assert.Empty(envelope.Attachments);
         var embed = Assert.Single(envelope.Payload.Embeds!);
@@ -834,7 +769,7 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatVideoFilesBatched_ListsFileNamesAlphabeticallyAndSumsSizes()
+    public void BuildVideoFilesBatchedNotification_ListsFileNamesAlphabeticallyAndSumsSizes()
     {
         var items = new[]
         {
@@ -844,28 +779,30 @@ public class DiscordEmbedFormatterTests
             new FileEventBatchItem("VideoFileHashed", "a.mkv", 1_048_576L, SingleNotificationStub),
         };
 
-        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", items).Payload.Embeds!);
+        var embed = Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFilesBatchedNotification("VideoFileHashed", items)).Payload.Embeds!);
 
         AssertField(embed, "Files", "a.mkv\nb.mkv\nC.mkv", expectedInline: false);
         AssertField(embed, "Total Size", TokenMapBuilder.FormatFileSize(2_097_152L), expectedInline: true);
     }
 
     [Fact]
-    public void FormatVideoFilesBatched_WhenAllSizesAreZero_OmitsTotalSize()
+    public void BuildVideoFilesBatchedNotification_WhenAllSizesAreZero_OmitsTotalSize()
     {
-        var embed = Assert.Single(DiscordEmbedFormatter
-            .FormatVideoFilesBatched("VideoFileDetected", CreateFileItems("VideoFileDetected", 2))
+        var embed = Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFilesBatchedNotification("VideoFileDetected", CreateFileItems("VideoFileDetected", 2)))
             .Payload.Embeds!);
 
         Assert.DoesNotContain(embed.Fields!, f => f.Name == "Total Size");
     }
 
     [Fact]
-    public void FormatVideoFilesBatched_WhenNamesExceedFieldLimit_TruncatesWithMoreLine()
+    public void BuildVideoFilesBatchedNotification_WhenNamesExceedFieldLimit_TruncatesWithMoreLine()
     {
         var items = CreateFileItems("VideoFileHashed", 100, nameLength: 40);
 
-        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", items).Payload.Embeds!);
+        var embed = Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFilesBatchedNotification("VideoFileHashed", items)).Payload.Embeds!);
 
         var value = Assert.Single(embed.Fields!, f => f.Name == "Files").Value;
         Assert.True(value.Length <= 1024, $"Files field was {value.Length} characters.");
@@ -877,18 +814,19 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatVideoFilesBatched_WhenEventNameUnknown_Throws() =>
+    public void BuildVideoFilesBatchedNotification_WhenEventNameUnknown_Throws() =>
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            DiscordEmbedFormatter.FormatVideoFilesBatched("SeriesAdded", CreateFileItems("SeriesAdded", 2)));
+            DiscordEmbedFormatter.BuildVideoFilesBatchedNotification("SeriesAdded", CreateFileItems("SeriesAdded", 2)));
 
     [Fact]
-    public void FormatVideoFileDeleted_WhenAnotherFileRemains_ReturnsBlueDuplicateCardWithKeptRelativePath()
+    public void BuildVideoFileDeletedNotification_WhenAnotherFileRemains_ReturnsBlueDuplicateCardWithKeptRelativePath()
     {
         var args = CreateDeleteArgs(
             removed: StubFile(id: 1, fileName: "dup.mkv", relativePath: "Drop/dup.mkv", size: 1_048_576L),
             remaining: StubFile(id: 2, fileName: "orig.mkv", relativePath: "Show/orig.mkv"));
 
-        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args, DiscordEmbedFormatter.FindKeptCopy(args)).Payload.Embeds!);
+        var embed = Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFileDeletedNotification(args, DiscordEmbedFormatter.FindKeptCopy(args))).Payload.Embeds!);
 
         Assert.Equal("Duplicate File Removed", embed.Title);
         Assert.Equal(0x5865F2, embed.Color);
@@ -898,25 +836,27 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatVideoFileDeleted_WhenKeptCopyHasNoRelativePath_FallsBackToFileName()
+    public void BuildVideoFileDeletedNotification_WhenKeptCopyHasNoRelativePath_FallsBackToFileName()
     {
         var args = CreateDeleteArgs(
             removed: StubFile(id: 1, fileName: "dup.mkv"),
             remaining: StubFile(id: 2, fileName: "orig.mkv", relativePath: "  "));
 
-        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args, DiscordEmbedFormatter.FindKeptCopy(args)).Payload.Embeds!);
+        var embed = Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFileDeletedNotification(args, DiscordEmbedFormatter.FindKeptCopy(args))).Payload.Embeds!);
 
         AssertField(embed, "Kept", "orig.mkv");
         Assert.DoesNotContain(embed.Fields!, f => f.Name == "Size");
     }
 
     [Fact]
-    public void FormatVideoFileDeleted_WhenOnlyTheRemovedFileIsListed_StaysRedDeleteCard()
+    public void BuildVideoFileDeletedNotification_WhenOnlyTheRemovedFileIsListed_StaysRedDeleteCard()
     {
         var removed = StubFile(id: 1, fileName: "last.mkv");
         var args = CreateDeleteArgs(removed, remaining: removed);
 
-        var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFileDeleted(args, DiscordEmbedFormatter.FindKeptCopy(args)).Payload.Embeds!);
+        var embed = Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFileDeletedNotification(args, DiscordEmbedFormatter.FindKeptCopy(args))).Payload.Embeds!);
 
         Assert.Equal("Video File Deleted", embed.Title);
         Assert.Equal(0xED4245, embed.Color);
@@ -941,12 +881,12 @@ public class DiscordEmbedFormatterTests
     [Theory]
     [InlineData(1, "Duplicate Files Removed (1)", "1 original still in the library")]
     [InlineData(3, "Duplicate Files Removed (3)", "3 originals still in the library")]
-    public void FormatVideoFilesBatched_ForDuplicates_ReturnsBlueCardWithKeptCount(int count, string expectedTitle, string expectedKept)
+    public void BuildVideoFilesBatchedNotification_ForDuplicates_ReturnsBlueCardWithKeptCount(int count, string expectedTitle, string expectedKept)
     {
         var items = CreateFileItems(DiscordEmbedFormatter.DuplicateFileRemovedEventName, count);
 
-        var embed = Assert.Single(DiscordEmbedFormatter
-            .FormatVideoFilesBatched(DiscordEmbedFormatter.DuplicateFileRemovedEventName, items)
+        var embed = Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFilesBatchedNotification(DiscordEmbedFormatter.DuplicateFileRemovedEventName, items))
             .Payload.Embeds!);
 
         Assert.Equal(expectedTitle, embed.Title);
@@ -956,20 +896,20 @@ public class DiscordEmbedFormatterTests
     }
 
     [Fact]
-    public void FormatVideoFilesBatched_ForRealDeletes_OmitsKeptField()
+    public void BuildVideoFilesBatchedNotification_ForRealDeletes_OmitsKeptField()
     {
-        var embed = Assert.Single(DiscordEmbedFormatter
-            .FormatVideoFilesBatched("VideoFileDeleted", CreateFileItems("VideoFileDeleted", 2))
+        var embed = Assert.Single(DiscordEmbedFormatter.FromRenderedNotification(
+            DiscordEmbedFormatter.BuildVideoFilesBatchedNotification("VideoFileDeleted", CreateFileItems("VideoFileDeleted", 2)))
             .Payload.Embeds!);
 
         Assert.DoesNotContain(embed.Fields!, f => f.Name == "Kept");
     }
 
     [Fact]
-    public void FormatVideoFilesBatched_WhenItemsNullOrEmpty_Throws()
+    public void BuildVideoFilesBatchedNotification_WhenItemsNullOrEmpty_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", null!));
-        Assert.Throws<ArgumentException>(() => DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", []));
+        Assert.Throws<ArgumentNullException>(() => DiscordEmbedFormatter.BuildVideoFilesBatchedNotification("VideoFileHashed", null!));
+        Assert.Throws<ArgumentException>(() => DiscordEmbedFormatter.BuildVideoFilesBatchedNotification("VideoFileHashed", []));
     }
 
     private static IVideoFile StubFile(int id, string fileName, string? relativePath = null, long size = 0L) =>

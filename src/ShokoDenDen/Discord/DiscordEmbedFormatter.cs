@@ -33,78 +33,6 @@ public static class DiscordEmbedFormatter
     internal const int ColorOrange = 0xE67E22;
 
     /// <summary>
-    /// Formats a <see cref="Shoko.Abstractions.Video.Services.IVideoReleaseService.ReleaseSaved"/> event
-    /// using the declarative <see cref="NotificationTemplateSet"/> and resolved <paramref name="tokens"/>.
-    /// </summary>
-    /// <param name="e">Release saved event arguments.</param>
-    /// <param name="templates">Active notification template set.</param>
-    /// <param name="tokens">Resolved token dictionary.</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <param name="imageManager">Optional Shoko image manager used to resolve public remote artwork URLs.</param>
-    /// <returns>Notification envelope containing the rendered payload and optional artwork descriptors.</returns>
-    public static NotificationEnvelope FormatReleaseSaved(
-        VideoReleaseSavedEventArgs e,
-        NotificationTemplateSet templates,
-        IReadOnlyDictionary<string, string?> tokens,
-        string? instanceName = null,
-        IImageManager? imageManager = null)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-        ArgumentNullException.ThrowIfNull(templates);
-        ArgumentNullException.ThrowIfNull(tokens);
-
-        var series = e.Video?.Series?.FirstOrDefault();
-        var isMovie = series?.Type == AnimeType.Movie;
-        var template = isMovie ? templates.MovieMatched : templates.EpisodeMatched;
-        ArgumentNullException.ThrowIfNull(template);
-
-        var posterImage = template.ShowPoster ? series?.PrimaryImage : null;
-        IImage? backdropImage = null;
-        if (template.ShowBackdrop)
-        {
-            var episodes = e.Video?.Episodes;
-            var singleEpisode = !isMovie && episodes is { Count: 1 } ? episodes[0] : null;
-            backdropImage = CanResolveImage(singleEpisode?.BackdropImage, imageManager)
-                ? singleEpisode!.BackdropImage
-                : series?.BackdropImage;
-        }
-
-        return RenderTemplatedEnvelope(template, tokens, instanceName, ColorGreen, posterImage, backdropImage, imageManager);
-    }
-
-    /// <summary>
-    /// Formats a failed <see cref="Shoko.Abstractions.Video.Services.IVideoReleaseService.SearchCompleted"/> event
-    /// using the <see cref="NotificationTemplateSet.ManualInteractionNeeded"/> template.
-    /// </summary>
-    /// <param name="e">Release search completed event arguments.</param>
-    /// <param name="templates">Active notification template set.</param>
-    /// <param name="tokens">Resolved token dictionary.</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <returns>Notification envelope with no artwork attachments.</returns>
-    public static NotificationEnvelope FormatMappingFailed(
-        VideoReleaseSearchCompletedEventArgs e,
-        NotificationTemplateSet templates,
-        IReadOnlyDictionary<string, string?> tokens,
-        string? instanceName = null)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-        ArgumentNullException.ThrowIfNull(templates);
-        ArgumentNullException.ThrowIfNull(tokens);
-        ArgumentNullException.ThrowIfNull(templates.ManualInteractionNeeded);
-
-        return RenderTemplatedEnvelope(templates.ManualInteractionNeeded, tokens, instanceName, ColorOrange);
-    }
-
-    /// <summary>
-    /// Formats a <see cref="Shoko.Abstractions.Video.Services.IVideoService.VideoFileDetected"/> event.
-    /// </summary>
-    /// <param name="e">Video file detected event arguments.</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <returns>Notification envelope with empty attachments.</returns>
-    public static NotificationEnvelope FormatVideoFileDetected(VideoFileDetectedEventArgs e, string? instanceName = null) =>
-        FromRenderedNotification(BuildVideoFileDetectedNotification(e, instanceName));
-
-    /// <summary>
     /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a <see cref="IVideoService.VideoFileDetected"/> event.
     /// </summary>
     /// <param name="e">Video file detected event arguments.</param>
@@ -122,15 +50,6 @@ public static class DiscordEmbedFormatter
 
         return BuildNotification(nameof(IVideoService.VideoFileDetected), "Video File Detected", ColorBlue, instanceName, fields);
     }
-
-    /// <summary>
-    /// Formats a <see cref="Shoko.Abstractions.Video.Services.IVideoService.VideoFileHashed"/> event.
-    /// </summary>
-    /// <param name="e">Video file hashed event arguments.</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <returns>Notification envelope with empty attachments.</returns>
-    public static NotificationEnvelope FormatVideoFileHashed(VideoFileHashedEventArgs e, string? instanceName = null) =>
-        FromRenderedNotification(BuildVideoFileHashedNotification(e, instanceName));
 
     /// <summary>
     /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a <see cref="IVideoService.VideoFileHashed"/> event.
@@ -155,15 +74,6 @@ public static class DiscordEmbedFormatter
     }
 
     /// <summary>
-    /// Formats a <see cref="Shoko.Abstractions.Video.Services.IVideoService.VideoFileRelocated"/> event.
-    /// </summary>
-    /// <param name="e">Video file relocated event arguments.</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <returns>Notification envelope with empty attachments.</returns>
-    public static NotificationEnvelope FormatVideoFileRelocated(VideoFileRelocatedEventArgs e, string? instanceName = null) =>
-        FromRenderedNotification(BuildVideoFileRelocatedNotification(e, instanceName));
-
-    /// <summary>
     /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a <see cref="IVideoService.VideoFileRelocated"/> event.
     /// </summary>
     /// <param name="e">Video file relocated event arguments.</param>
@@ -179,16 +89,6 @@ public static class DiscordEmbedFormatter
 
         return BuildNotification(nameof(IVideoService.VideoFileRelocated), "Video File Relocated", ColorYellow, instanceName, fields);
     }
-
-    /// <summary>
-    /// Formats a <see cref="Shoko.Abstractions.Video.Services.IVideoService.VideoFileDeleted"/> event.
-    /// </summary>
-    /// <param name="e">Video file deleted event arguments.</param>
-    /// <param name="keptCopy">Another file of the same video that survives the delete (see <see cref="FindKeptCopy"/>), or <c>null</c> when the deleted file was the last copy.</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <returns>A red delete card, or a blue duplicate-removed card when <paramref name="keptCopy"/> is set; attachments are empty.</returns>
-    public static NotificationEnvelope FormatVideoFileDeleted(VideoFileEventArgs e, IVideoFile? keptCopy, string? instanceName = null) =>
-        FromRenderedNotification(BuildVideoFileDeletedNotification(e, keptCopy, instanceName));
 
     /// <summary>
     /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a <see cref="IVideoService.VideoFileDeleted"/> event.
@@ -228,21 +128,6 @@ public static class DiscordEmbedFormatter
         e.File is not null
             ? e.Video?.Files?.FirstOrDefault(file => file is not null && file.ID != e.File.ID)
             : null;
-
-    /// <summary>
-    /// Formats a debounced batch of video file events of one type, failed release matches
-    /// (<c>SearchCompleted</c>), or release deletions (<c>ReleaseDeleted</c>), as a compact summary card.
-    /// </summary>
-    /// <param name="eventName">Batch event name (for example <c>VideoFileHashed</c>, <c>SearchCompleted</c> or <c>ReleaseDeleted</c>).</param>
-    /// <param name="items">Batched file snapshots; the <c>Files</c> field lists their names alphabetically.</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <returns>Notification envelope with empty attachments.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="eventName"/> is not a supported batched event name.</exception>
-    public static NotificationEnvelope FormatVideoFilesBatched(
-        string eventName,
-        IReadOnlyList<FileEventBatchItem> items,
-        string? instanceName = null) =>
-        FromRenderedNotification(BuildVideoFilesBatchedNotification(eventName, items, instanceName));
 
     /// <summary>
     /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a debounced batch of video file events,
@@ -335,15 +220,6 @@ public static class DiscordEmbedFormatter
         $"(+{hiddenCount.ToString(CultureInfo.InvariantCulture)} more)";
 
     /// <summary>
-    /// Formats a <see cref="Shoko.Abstractions.Video.Services.IVideoReleaseService.ReleaseDeleted"/> event.
-    /// </summary>
-    /// <param name="e">Release deleted event arguments (<see cref="VideoReleaseDeletedEventArgs.Video"/> may be <c>null</c>).</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <returns>Notification envelope with empty attachments.</returns>
-    public static NotificationEnvelope FormatReleaseDeleted(VideoReleaseDeletedEventArgs e, string? instanceName = null) =>
-        FromRenderedNotification(BuildReleaseDeletedNotification(e, instanceName));
-
-    /// <summary>
     /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a <see cref="IVideoReleaseService.ReleaseDeleted"/> event.
     /// </summary>
     /// <param name="e">Release deleted event arguments (<see cref="VideoReleaseDeletedEventArgs.Video"/> may be <c>null</c>).</param>
@@ -368,26 +244,6 @@ public static class DiscordEmbedFormatter
         AddFieldIfNotEmpty(fields, "Release URI", e.ReleaseInfo?.ReleaseURI);
 
         return BuildNotification(nameof(IVideoReleaseService.ReleaseDeleted), "Release Deleted", ColorOrange, instanceName, fields);
-    }
-
-    /// <summary>
-    /// Formats a <see cref="Shoko.Abstractions.Metadata.Services.IMetadataService.SeriesRemoved"/> event.
-    /// </summary>
-    /// <param name="e">Series info updated event arguments.</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <returns>Notification envelope with empty attachments.</returns>
-    public static NotificationEnvelope FormatSeriesRemoved(SeriesInfoUpdatedEventArgs e, string? instanceName = null)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-
-        var series = e.SeriesInfo;
-        var shokoSeriesId = series is IShokoSeries { LocalID: > 0 } shokoSeries ? shokoSeries.LocalID : 0;
-        return FromRenderedNotification(BuildSeriesRemovedNotification(
-            series?.Title,
-            series?.AirDate?.Year,
-            series?.Type ?? AnimeType.Unknown,
-            shokoSeriesId,
-            instanceName));
     }
 
     /// <summary>
@@ -429,89 +285,6 @@ public static class DiscordEmbedFormatter
             tokens["series.year"] = tokenYear.ToString(CultureInfo.InvariantCulture);
 
         return BuildNotification(nameof(IMetadataService.SeriesRemoved), "Series Removed", ColorRed, instanceName, fields, tokens);
-    }
-
-    /// <summary>
-    /// Formats a <see cref="Shoko.Abstractions.Metadata.Services.IMetadataService.SeriesAdded"/> event
-    /// using the <see cref="NotificationTemplateSet.SeriesAdded"/> template.
-    /// </summary>
-    /// <param name="e">Series info updated event arguments.</param>
-    /// <param name="templates">Active notification template set.</param>
-    /// <param name="tokens">Resolved token dictionary.</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <param name="imageManager">Optional Shoko image manager used to resolve public remote artwork URLs.</param>
-    /// <returns>Notification envelope containing the rendered payload and optional series artwork descriptors.</returns>
-    public static NotificationEnvelope FormatSeriesAdded(
-        SeriesInfoUpdatedEventArgs e,
-        NotificationTemplateSet templates,
-        IReadOnlyDictionary<string, string?> tokens,
-        string? instanceName = null,
-        IImageManager? imageManager = null)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-        ArgumentNullException.ThrowIfNull(templates);
-        ArgumentNullException.ThrowIfNull(tokens);
-        ArgumentNullException.ThrowIfNull(templates.SeriesAdded);
-
-        var template = templates.SeriesAdded;
-        var posterImage = template.ShowPoster ? e.SeriesInfo?.PrimaryImage : null;
-        var backdropImage = template.ShowBackdrop ? e.SeriesInfo?.BackdropImage : null;
-        return RenderTemplatedEnvelope(template, tokens, instanceName, ColorGreen, posterImage, backdropImage, imageManager);
-    }
-
-    /// <summary>
-    /// Formats a debounced batch of matched episodes using the <see cref="NotificationTemplateSet.EpisodesBatched"/> template.
-    /// </summary>
-    /// <param name="templates">Active notification template set.</param>
-    /// <param name="tokens">Resolved batch token dictionary.</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <param name="posterImage">Optional series poster artwork.</param>
-    /// <param name="backdropImage">Optional series backdrop artwork.</param>
-    /// <param name="imageManager">Optional Shoko image manager used to resolve public remote artwork URLs.</param>
-    /// <returns>Notification envelope containing the rendered batch payload and optional artwork descriptors.</returns>
-    public static NotificationEnvelope FormatEpisodesBatched(
-        NotificationTemplateSet templates,
-        IReadOnlyDictionary<string, string?> tokens,
-        string? instanceName = null,
-        IImage? posterImage = null,
-        IImage? backdropImage = null,
-        IImageManager? imageManager = null)
-    {
-        ArgumentNullException.ThrowIfNull(templates);
-        ArgumentNullException.ThrowIfNull(tokens);
-        ArgumentNullException.ThrowIfNull(templates.EpisodesBatched);
-
-        var template = templates.EpisodesBatched;
-        return RenderTemplatedEnvelope(
-            template,
-            tokens,
-            instanceName,
-            ColorGreen,
-            template.ShowPoster ? posterImage : null,
-            template.ShowBackdrop ? backdropImage : null,
-            imageManager);
-    }
-
-    /// <summary>
-    /// Renders a sample anime notification through the active <see cref="NotificationTemplateSet.EpisodeMatched"/> template.
-    /// </summary>
-    /// <param name="templates">Active notification template set.</param>
-    /// <param name="tokens">Optional sample token dictionary (defaults to <see cref="TokenMapBuilder.CreateSampleTokenMap"/>).</param>
-    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
-    /// <returns>Formatted test notification envelope.</returns>
-    public static NotificationEnvelope TestNotification(
-        NotificationTemplateSet templates,
-        IReadOnlyDictionary<string, string?>? tokens = null,
-        string? instanceName = null)
-    {
-        ArgumentNullException.ThrowIfNull(templates);
-        ArgumentNullException.ThrowIfNull(templates.EpisodeMatched);
-
-        return RenderTemplatedEnvelope(
-            templates.EpisodeMatched,
-            tokens ?? TokenMapBuilder.CreateSampleTokenMap(),
-            instanceName,
-            ColorGreen);
     }
 
     /// <summary>
@@ -586,8 +359,8 @@ public static class DiscordEmbedFormatter
         }
 
         var attachments = new List<EmbedAttachment>(2);
-        var thumbnailUrl = ResolveImageMedia(true, notification.PosterImage, "poster", imageManager, attachments);
-        var imageUrl = ResolveImageMedia(true, notification.BackdropImage, "backdrop", imageManager, attachments);
+        var thumbnailUrl = ResolveImageMedia(notification.PosterImage, "poster", imageManager, attachments);
+        var imageUrl = ResolveImageMedia(notification.BackdropImage, "backdrop", imageManager, attachments);
 
         var embed = new DiscordEmbed
         {
@@ -612,38 +385,13 @@ public static class DiscordEmbedFormatter
         return new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [embed] }, attachments);
     }
 
-    private static NotificationEnvelope RenderTemplatedEnvelope(
-        NotificationTemplate template,
-        IReadOnlyDictionary<string, string?> tokens,
-        string? instanceName,
-        int fallbackColor,
-        IImage? posterImage = null,
-        IImage? backdropImage = null,
-        IImageManager? imageManager = null)
-    {
-        var attachments = new List<EmbedAttachment>(2);
-
-        var context = new DiscordEmbedContext(
-            AuthorName: ResolveAuthorName(instanceName),
-            AuthorIconUrl: DefaultAuthorIconUrl,
-            FooterText: DefaultInstanceName,
-            ThumbnailUrl: ResolveImageMedia(template.ShowPoster, posterImage, "poster", imageManager, attachments),
-            ImageUrl: ResolveImageMedia(template.ShowBackdrop, backdropImage, "backdrop", imageManager, attachments),
-            FallbackColor: fallbackColor,
-            Timestamp: DateTimeOffset.UtcNow);
-
-        var embed = TemplateRenderer.Render(template, tokens, context);
-        return new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [embed] }, attachments);
-    }
-
     private static string? ResolveImageMedia(
-        bool enabled,
         IImage? image,
         string baseName,
         IImageManager? imageManager,
         List<EmbedAttachment> attachments)
     {
-        if (!enabled || image is null)
+        if (image is null)
             return null;
 
         if (TryResolveRemoteImageUrl(image, imageManager) is { } remoteUrl)
@@ -723,11 +471,6 @@ public static class DiscordEmbedFormatter
             "gif" => "image/gif",
             _ => "application/octet-stream",
         };
-
-    private static string ResolveAuthorName(string? instanceName) =>
-        string.IsNullOrWhiteSpace(instanceName)
-            ? DefaultInstanceName
-            : TemplateRenderer.Truncate(instanceName.Trim(), TemplateRenderer.MaxAuthorNameLength);
 
     private static RenderedNotification BuildNotification(
         string eventType,

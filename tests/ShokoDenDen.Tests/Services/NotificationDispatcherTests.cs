@@ -158,6 +158,27 @@ public class NotificationDispatcherTests
         Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("Dropped 20 notifications", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Enqueue_TrimsProviderIdAndTargetType_DeliversNotification()
+    {
+        var delivered = new ConcurrentQueue<string>();
+        var provider = new DelegateProvider(" Discord ", (_, notification, _) =>
+        {
+            delivered.Enqueue(notification.Title);
+            return Task.FromResult(true);
+        });
+
+        var logger = new CapturingLogger<NotificationDispatcher>();
+        using var dispatcher = new NotificationDispatcher([provider], logger);
+        var target = new NotificationTargetConfiguration { Id = "padded", Name = "Padded Target", Type = "  Discord  ", Enabled = true };
+
+        Assert.True(dispatcher.Enqueue(target, Notification("hello")));
+        await dispatcher.CompleteAndDrainAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(["hello"], delivered);
+        Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Warning);
+    }
+
     private static NotificationTargetConfiguration Target(string id, string name, bool enabled = true) =>
         new() { Id = id, Name = name, Type = "Discord", Enabled = enabled };
 
