@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Shoko.Abstractions.Metadata.Image;
 using ShokoDenDen.Discord;
+using ShokoDenDen.Notifications;
 
 namespace ShokoDenDen.Templates;
 
@@ -127,6 +129,76 @@ public static partial class TemplateRenderer
             Fields = fields.Count > 0 ? fields : null,
             Footer = footerText is not null ? new DiscordEmbedFooter { Text = footerText } : null,
             Timestamp = context?.Timestamp,
+        };
+    }
+
+    /// <summary>
+    /// Renders <paramref name="template"/> using <paramref name="tokens"/> into a platform-agnostic
+    /// <see cref="RenderedNotification"/> without applying provider-specific length truncation.
+    /// </summary>
+    /// <param name="eventType">Logical event identifier (for example <c>EpisodeMatched</c> or <c>EpisodesBatched</c>).</param>
+    /// <param name="template">Declarative notification template.</param>
+    /// <param name="tokens">Token dictionary mapping token names (without braces) to string values.</param>
+    /// <param name="fallbackColor">Fallback RGB integer colour when the template colour is empty or unparseable.</param>
+    /// <param name="authorName">Optional author header text (defaults to <see cref="RenderedNotification.DefaultInstanceName"/>).</param>
+    /// <param name="footerText">Optional footer text (defaults to <see cref="RenderedNotification.DefaultInstanceName"/>).</param>
+    /// <param name="posterImage">Optional lazy poster artwork reference.</param>
+    /// <param name="backdropImage">Optional lazy backdrop artwork reference.</param>
+    /// <param name="timestamp">Optional UTC timestamp (defaults to <see cref="DateTimeOffset.UtcNow"/>).</param>
+    /// <returns>A platform-agnostic <see cref="RenderedNotification"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="eventType"/>, <paramref name="template"/>, or <paramref name="tokens"/> is <c>null</c>.</exception>
+    public static RenderedNotification RenderNotification(
+        string eventType,
+        NotificationTemplate template,
+        IReadOnlyDictionary<string, string?> tokens,
+        int fallbackColor,
+        string? authorName = null,
+        string? footerText = null,
+        IImage? posterImage = null,
+        IImage? backdropImage = null,
+        DateTimeOffset? timestamp = null)
+    {
+        ArgumentNullException.ThrowIfNull(eventType);
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(tokens);
+
+        var fields = new List<NotificationField>();
+        if (template.Fields is not null)
+        {
+            foreach (var field in template.Fields)
+            {
+                if (field is null)
+                    continue;
+
+                var name = ReplaceTokens(field.Name, tokens, out var nameTokenCount, out var nameNonEmptyCount);
+                var value = ReplaceTokens(field.Value, tokens, out var valueTokenCount, out var valueNonEmptyCount);
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(value))
+                    continue;
+
+                if (valueTokenCount > 0 && valueNonEmptyCount == 0)
+                    continue;
+
+                if (nameTokenCount > 0 && nameNonEmptyCount == 0)
+                    continue;
+
+                fields.Add(new NotificationField(name.Trim(), value.Trim(), field.Inline));
+            }
+        }
+
+        return new RenderedNotification
+        {
+            EventType = eventType,
+            Title = NonEmptyOrNull(ReplaceTokens(template.Title, tokens)) ?? string.Empty,
+            Description = NonEmptyOrNull(ReplaceTokens(template.Description, tokens)),
+            Url = NonEmptyOrNull(tokens.GetValueOrDefault("embed.url")),
+            Color = ParseColor(template.Color) ?? fallbackColor,
+            AuthorName = RenderedNotification.ResolveAuthorName(authorName),
+            FooterText = NonEmptyOrNull(footerText) ?? RenderedNotification.DefaultInstanceName,
+            Timestamp = timestamp ?? DateTimeOffset.UtcNow,
+            Fields = fields,
+            PosterImage = template.ShowPoster ? posterImage : null,
+            BackdropImage = template.ShowBackdrop ? backdropImage : null,
+            Tokens = tokens,
         };
     }
 

@@ -95,7 +95,10 @@ public class EventSubscriberServiceTests : IDisposable
     [Fact]
     public async Task EventFiltering_UsesPointOfUseConfigurationAndSkipsDisabledEvents()
     {
-        var config = new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl };
+        var config = new ShokoDenDenConfiguration
+        {
+            Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }],
+        };
         var (videoProxy, releaseProxy, metadataProxy, httpHandler, _, _, service) =
             CreateHarness(() => config);
         await service.StartAsync(CancellationToken.None);
@@ -129,7 +132,7 @@ public class EventSubscriberServiceTests : IDisposable
             Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
 
             // Toggle SeriesAdded at runtime; point-of-use Load() must pick it up immediately.
-            config.EnabledEvents.SeriesAdded = true;
+            config.Targets[0].EnabledEvents.SeriesAdded = true;
             metadataProxy.Raise(nameof(IMetadataService.SeriesAdded), new SeriesInfoUpdatedEventArgs(
                 Stub<IShokoSeries>(), UpdateReason.Added));
 
@@ -246,9 +249,12 @@ public class EventSubscriberServiceTests : IDisposable
     [Fact]
     public async Task ReleaseDeleted_AndSeriesRemoved_AreOffByDefault()
     {
-        var config = new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl };
-        Assert.False(config.EnabledEvents.ReleaseDeleted);
-        Assert.False(config.EnabledEvents.SeriesRemoved);
+        var config = new ShokoDenDenConfiguration
+        {
+            Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }],
+        };
+        Assert.False(config.Targets[0].EnabledEvents.ReleaseDeleted);
+        Assert.False(config.Targets[0].EnabledEvents.SeriesRemoved);
 
         var (_, releaseProxy, metadataProxy, httpHandler, _, _, service) = CreateHarness(() => config);
         await service.StartAsync(CancellationToken.None);
@@ -286,8 +292,15 @@ public class EventSubscriberServiceTests : IDisposable
     {
         var config = new ShokoDenDenConfiguration
         {
-            DiscordWebhookUrl = ValidWebhookUrl,
-            EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { ReleaseDeleted = true },
+            Targets =
+            [
+                new NotificationTargetConfiguration
+                {
+                    Name = "Default Discord",
+                    Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl },
+                    EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { ReleaseDeleted = true },
+                },
+            ],
         };
         var (_, releaseProxy, _, httpHandler, logger, _, service) = CreateHarness(() => config);
         await service.StartAsync(CancellationToken.None);
@@ -335,8 +348,15 @@ public class EventSubscriberServiceTests : IDisposable
     {
         var config = new ShokoDenDenConfiguration
         {
-            DiscordWebhookUrl = ValidWebhookUrl,
-            EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { SeriesRemoved = true },
+            Targets =
+            [
+                new NotificationTargetConfiguration
+                {
+                    Name = "Default Discord",
+                    Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl },
+                    EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { SeriesRemoved = true },
+                },
+            ],
         };
         var (_, releaseProxy, metadataProxy, httpHandler, _, _, service) = CreateHarness(() => config);
         await service.StartAsync(CancellationToken.None);
@@ -555,7 +575,10 @@ public class EventSubscriberServiceTests : IDisposable
     [Fact]
     public async Task UnconfiguredWebhookUrl_SkipsQueueingAndResumesWhenUrlIsSet()
     {
-        var config = new ShokoDenDenConfiguration { DiscordWebhookUrl = null };
+        var config = new ShokoDenDenConfiguration
+        {
+            Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = null } }],
+        };
         var (_, releaseProxy, _, httpHandler, logger, _, service) =
             CreateHarness(() => config);
         await service.StartAsync(CancellationToken.None);
@@ -577,7 +600,7 @@ public class EventSubscriberServiceTests : IDisposable
                 e.Level == LogLevel.Warning &&
                 e.Message.Contains("Notification queue is full", StringComparison.Ordinal));
 
-            config.DiscordWebhookUrl = ValidWebhookUrl;
+            config.Targets[0].Discord.WebhookUrl = ValidWebhookUrl;
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
 
             await httpHandler.WaitForRequestCountAsync(1);
@@ -1542,8 +1565,15 @@ public class EventSubscriberServiceTests : IDisposable
         var fakeTime = new FakeTimeProvider();
         var config = new ShokoDenDenConfiguration
         {
-            DiscordWebhookUrl = ValidWebhookUrl,
-            EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { ReleaseDeleted = true },
+            Targets =
+            [
+                new NotificationTargetConfiguration
+                {
+                    Name = "Default Discord",
+                    Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl },
+                    EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { ReleaseDeleted = true },
+                },
+            ],
             Batching = FileBatching(minimumBatchSize: 2),
         };
         var (_, releaseProxy, _, httpHandler, _, _, service) = CreateHarness(() => config, timeProvider: fakeTime);
@@ -1801,17 +1831,24 @@ public class EventSubscriberServiceTests : IDisposable
 
     private static ShokoDenDenConfiguration AllEventsEnabledConfig() => new()
     {
-        DiscordWebhookUrl = ValidWebhookUrl,
-        EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration
-        {
-            ReleaseSaved = true,
-            MappingFailed = true,
-            VideoFileDetected = true,
-            VideoFileHashed = true,
-            VideoFileRelocated = true,
-            VideoFileDeleted = true,
-            SeriesAdded = true,
-        },
+        Targets =
+        [
+            new NotificationTargetConfiguration
+            {
+                Name = "Default Discord",
+                Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl },
+                EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration
+                {
+                    ReleaseSaved = true,
+                    MappingFailed = true,
+                    VideoFileDetected = true,
+                    VideoFileHashed = true,
+                    VideoFileRelocated = true,
+                    VideoFileDeleted = true,
+                    SeriesAdded = true,
+                },
+            },
+        ],
     };
 
     private (

@@ -271,6 +271,67 @@ public class TemplateRendererTests
         Assert.False(char.IsHighSurrogate(result[^4]));
     }
 
+    [Fact]
+    public void RenderNotification_SubstitutesTokensSkipsEmptyFieldsAndPreservesLazyArtwork()
+    {
+        var template = new NotificationTemplate
+        {
+            Title = "{series.title} - {episode.code}",
+            Description = "{embed.status} ({missing})",
+            Color = "#3498DB",
+            ShowPoster = true,
+            ShowBackdrop = false,
+            Fields =
+            [
+                new() { Name = "Group", Value = "{release.group}", Inline = true },
+                new() { Name = "Empty", Value = "Label: {missing}", Inline = true },
+                new() { Name = "Static", Value = "Static value", Inline = false },
+            ],
+        };
+        var tokens = new Dictionary<string, string?>
+        {
+            ["series.title"] = "Frieren",
+            ["episode.code"] = "Episode 7",
+            ["embed.status"] = "Episode Matched",
+            ["embed.url"] = "https://shoko.local/webui/episode/7",
+            ["release.group"] = "SubsPlease",
+        };
+        var timestamp = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+
+        var notification = TemplateRenderer.RenderNotification(
+            "EpisodeMatched",
+            template,
+            tokens,
+            fallbackColor: 0x57F287,
+            authorName: "Living Room Shoko",
+            footerText: "ShokoDenDen",
+            timestamp: timestamp);
+
+        Assert.Equal("EpisodeMatched", notification.EventType);
+        Assert.Equal("Frieren - Episode 7", notification.Title);
+        Assert.Equal("Episode Matched ()", notification.Description);
+        Assert.Equal("https://shoko.local/webui/episode/7", notification.Url);
+        Assert.Equal(0x3498DB, notification.Color);
+        Assert.Equal("Living Room Shoko", notification.AuthorName);
+        Assert.Equal("ShokoDenDen", notification.FooterText);
+        Assert.Equal(timestamp, notification.Timestamp);
+        Assert.Same(tokens, notification.Tokens);
+        Assert.Collection(
+            notification.Fields,
+            first =>
+            {
+                Assert.Equal("Group", first.Name);
+                Assert.Equal("SubsPlease", first.Value);
+                Assert.True(first.Inline);
+            },
+            second =>
+            {
+                Assert.Equal("Static", second.Name);
+                Assert.Equal("Static value", second.Value);
+                Assert.False(second.Inline);
+            });
+    }
+
     private static int CalculateTotalEmbedChars(DiscordEmbed embed)
     {
         var total = (embed.Title?.Length ?? 0)

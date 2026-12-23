@@ -451,11 +451,13 @@ public sealed class EventSubscriberService : BackgroundService
         }
 
         config = _configurationProvider.Load();
-        if (string.IsNullOrWhiteSpace(config.DiscordWebhookUrl))
+        var target = config.Targets?.FirstOrDefault(t => t is { Enabled: true }
+            && string.Equals(t.Type, DiscordNotificationProvider.ProviderId, StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(t.Discord?.WebhookUrl));
+        if (target?.EnabledEvents is not { } enabledEvents)
             return false;
 
-        var enabledEvents = config.EnabledEvents;
-        return enabledEvents is not null && isEnabled(enabledEvents);
+        return isEnabled(enabledEvents);
     }
 
     private void OnNotificationDropped(NotificationEnvelope envelope)

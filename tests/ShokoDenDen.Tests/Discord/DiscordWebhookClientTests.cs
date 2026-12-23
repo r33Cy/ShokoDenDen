@@ -55,7 +55,7 @@ public class DiscordWebhookClientTests
     {
         var handler = new StubHttpMessageHandler((_, _) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
-        var config = new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl };
+        var config = new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] };
         var (client, _) = CreateClient(handler, () => config);
 
         var timestamp = new DateTimeOffset(2026, 12, 2, 1, 0, 0, TimeSpan.Zero);
@@ -104,7 +104,7 @@ public class DiscordWebhookClientTests
     {
         var handler = new StubHttpMessageHandler((_, _) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
-        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
         var payload = new DiscordWebhookPayload
         {
@@ -163,14 +163,17 @@ public class DiscordWebhookClientTests
     {
         var handler = new StubHttpMessageHandler((_, _) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
-        var config = new ShokoDenDenConfiguration { DiscordWebhookUrl = null };
+        var config = new ShokoDenDenConfiguration
+        {
+            Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = null } }],
+        };
         var (client, _) = CreateClient(handler, () => config);
 
         var firstResult = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "First" }] }));
         Assert.False(firstResult);
         Assert.Empty(handler.Requests);
 
-        config.DiscordWebhookUrl = ValidWebhookUrl;
+        config.Targets[0].Discord.WebhookUrl = ValidWebhookUrl;
         var secondResult = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "Second" }] }));
         Assert.True(secondResult);
         Assert.Single(handler.Requests);
@@ -192,7 +195,7 @@ public class DiscordWebhookClientTests
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
         });
-        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
         var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "Burst" }] }));
 
@@ -218,7 +221,7 @@ public class DiscordWebhookClientTests
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
         });
-        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
         var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "Burst" }] }));
 
@@ -237,7 +240,7 @@ public class DiscordWebhookClientTests
             cts.CancelAfter(20);
             return Task.FromResult(rateLimited);
         });
-        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
         var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "Cancelled" }] }), cts.Token);
 
@@ -264,7 +267,7 @@ public class DiscordWebhookClientTests
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
         });
-        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
 
         var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "HugeRetryAfter" }] }), cts.Token);
@@ -280,7 +283,7 @@ public class DiscordWebhookClientTests
     {
         var handler = new StubHttpMessageHandler((_, _) =>
             Task.FromResult(new HttpResponseMessage(statusCode)));
-        var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+        var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
         var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "Error" }] }));
 
@@ -293,7 +296,7 @@ public class DiscordWebhookClientTests
     {
         var handler = new StubHttpMessageHandler((_, _) =>
             throw new HttpRequestException("Simulated network failure"));
-        var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+        var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
         var result = await client.SendNotificationAsync(new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = "NetworkError" }] }));
 
@@ -316,7 +319,7 @@ public class DiscordWebhookClientTests
 
             var handler = new StubHttpMessageHandler((_, _) =>
                 Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
-            var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+            var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
             var envelope = new NotificationEnvelope(
                 new DiscordWebhookPayload
@@ -379,7 +382,7 @@ public class DiscordWebhookClientTests
             var missingPosterPath = Path.Combine(tempDir.FullName, "missing-poster.jpg");
             var handler = new StubHttpMessageHandler((_, _) =>
                 Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
-            var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+            var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
             var envelope = new NotificationEnvelope(
                 new DiscordWebhookPayload
@@ -436,7 +439,7 @@ public class DiscordWebhookClientTests
         var missingPath = Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.jpg");
         var handler = new StubHttpMessageHandler((_, _) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
-        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+        var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
         var envelope = new NotificationEnvelope(
             new DiscordWebhookPayload
@@ -478,7 +481,7 @@ public class DiscordWebhookClientTests
 
             var handler = new StubHttpMessageHandler((_, _) =>
                 Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
-            var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+            var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
             var envelope = new NotificationEnvelope(
                 new DiscordWebhookPayload
@@ -546,7 +549,7 @@ public class DiscordWebhookClientTests
 
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
             });
-            var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+            var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
             var envelope = new NotificationEnvelope(
                 new DiscordWebhookPayload
@@ -607,7 +610,7 @@ public class DiscordWebhookClientTests
                 attempt++;
                 return Task.FromResult(new HttpResponseMessage(attempt == 1 ? failureStatus : HttpStatusCode.NoContent));
             });
-            var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+            var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
             var envelope = new NotificationEnvelope(
                 new DiscordWebhookPayload
@@ -656,7 +659,7 @@ public class DiscordWebhookClientTests
 
             var handler = new StubHttpMessageHandler((_, _) =>
                 Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)));
-            var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+            var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
             var envelope = new NotificationEnvelope(
                 new DiscordWebhookPayload
@@ -710,7 +713,7 @@ public class DiscordWebhookClientTests
                 return Task.FromResult(new HttpResponseMessage(
                     attempt == 2 ? HttpStatusCode.RequestEntityTooLarge : HttpStatusCode.NoContent));
             });
-            var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+            var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
             var envelope = new NotificationEnvelope(
                 new DiscordWebhookPayload
@@ -760,7 +763,7 @@ public class DiscordWebhookClientTests
 
             var handler = new StubHttpMessageHandler((_, _) =>
                 Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
-            var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+            var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
             var envelope = new NotificationEnvelope(
                 new DiscordWebhookPayload
@@ -799,7 +802,7 @@ public class DiscordWebhookClientTests
 
             var handler = new StubHttpMessageHandler((_, _) =>
                 Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent)));
-            var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+            var (client, logger) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
             var envelope = new NotificationEnvelope(
                 new DiscordWebhookPayload
@@ -851,7 +854,7 @@ public class DiscordWebhookClientTests
 
             var handler = new StubHttpMessageHandler((_, _) =>
                 Task.FromResult(new HttpResponseMessage(failureStatus)));
-            var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { DiscordWebhookUrl = ValidWebhookUrl });
+            var (client, _) = CreateClient(handler, () => new ShokoDenDenConfiguration { Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl } }] });
 
             var envelope = new NotificationEnvelope(
                 new DiscordWebhookPayload

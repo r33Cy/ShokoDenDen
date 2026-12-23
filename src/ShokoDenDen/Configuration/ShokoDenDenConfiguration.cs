@@ -1,4 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Config;
 using Shoko.Abstractions.Config.Services;
@@ -6,6 +9,7 @@ using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.UI.Attributes;
 using Shoko.Abstractions.UI.Enums;
 using ShokoDenDen.Discord;
+using ShokoDenDen.Notifications;
 using ShokoDenDen.Templates;
 
 namespace ShokoDenDen.Configuration;
@@ -13,42 +17,34 @@ namespace ShokoDenDen.Configuration;
 /// <summary>
 /// Configuration for the ShokoDenDen notification plugin.
 /// </summary>
-[Display(Name = "ShokoDenDen", Description = "Configure Discord Webhook notifications for Shoko Server events.")]
-[Section(DisplaySectionType.FieldSet, DefaultSectionName = "Discord Webhook")]
-public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfiguration, IConfigurationWithCustomValidation<ShokoDenDenConfiguration>
+[Display(Name = "ShokoDenDen", Description = "Configure multi-target notifications for Shoko Server events.")]
+[Section(DisplaySectionType.FieldSet, DefaultSectionName = "General")]
+public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfiguration, IConfigurationWithCustomValidation<ShokoDenDenConfiguration>, IConfigurationWithMigrations
 {
-    /// <summary>
-    /// Discord channel webhook URL used to send notifications.
-    /// </summary>
-    [Display(
-        Name = "Discord Webhook URL",
-        Description = "HTTPS webhook URL from Discord (Server Settings → Integrations → Webhooks).")]
-    [DataType(DataType.Password)]
-    public string? DiscordWebhookUrl { get; set; }
+    private const int CurrentSchemaVersion = 2;
+    private const int SampleEmbedColor = 0x57F287;
+    private static readonly JsonSerializerOptions MigrationJsonOptions = new() { WriteIndented = true };
 
     /// <summary>
-    /// Optional base URL of the Shoko Server Web UI used to build clickable embed title links.
+    /// Internal schema version used to guard one-time <c>v1.x</c> to <c>v2.0</c> migrations.
+    /// </summary>
+    public int SchemaVersion { get; set; } = CurrentSchemaVersion;
+
+    /// <summary>
+    /// Optional base URL of the Shoko Server Web UI used to build clickable notification title links.
     /// </summary>
     [Display(
         Name = "Shoko Web UI Base URL",
-        Description = "Optional base URL of your Shoko Server Web UI (e.g. https://shoko.example.com) for clickable embed titles.")]
+        Description = "Optional base URL of your Shoko Server Web UI (e.g. https://shoko.example.com) for clickable notification titles.")]
     public string? ShokoWebUiBaseUrl { get; set; }
 
     /// <summary>
-    /// Optional author label displayed at the top of Discord embeds.
+    /// Optional default author label displayed on notifications when a target does not set an override.
     /// </summary>
     [Display(
         Name = "Instance Name",
-        Description = "Optional author label displayed at the top of Discord embeds (defaults to ShokoDenDen).")]
+        Description = "Optional default author label displayed on notifications (defaults to ShokoDenDen).")]
     public string? InstanceName { get; set; }
-
-    /// <summary>
-    /// Controls which Shoko Server events trigger Discord notifications.
-    /// </summary>
-    [Display(
-        Name = "Enabled Events",
-        Description = "Choose which Shoko Server events trigger Discord notifications.")]
-    public EnabledEventsConfiguration EnabledEvents { get; set; } = new();
 
     /// <summary>
     /// Controls per-series debounced batching for matched episodes and per-event-type batching for file, failed-match, and release-deletion notifications.
@@ -57,6 +53,95 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         Name = "Episode Batching",
         Description = "Debounce bursts of matched episodes (per series) and of video file events, failed matches, and release deletions (per event type) into summary notifications.")]
     public BatchingConfiguration Batching { get; set; } = new();
+
+    /// <summary>
+    /// Configured notification targets receiving Shoko Server event notifications.
+    /// </summary>
+    [Display(
+        Name = "Notification Targets",
+        Description = "Configure one or more named notification destinations, event subscriptions, and title language overrides.")]
+    public List<NotificationTargetConfiguration> Targets { get; set; } = [];
+
+    /// <summary>
+    /// Migrates legacy <c>v1.x</c> configuration JSON (top-level <c>DiscordWebhookUrl</c> and
+    /// <c>EnabledEvents</c>) to the <c>v2.0</c> multi-target schema before Shoko Server loads it.
+    /// </summary>
+    /// <param name="config">Raw serialized configuration JSON read from disk.</param>
+    /// <param name="applicationPaths">Shoko application paths.</param>
+    /// <returns>
+    /// The migrated JSON string when upgrading from <c>SchemaVersion &lt; 2</c>, or the exact
+    /// input <paramref name="config"/> reference unchanged when blank, malformed, or already migrated.
+    /// </returns>
+    public static string ApplyMigrations(string config, IApplicationPaths applicationPaths)
+    {
+        if (string.IsNullOrWhiteSpace(config))
+            return config;
+
+        JsonNode? parsed;
+        try
+        {
+            parsed = JsonNode.Parse(config);
+        }
+        catch (JsonException)
+        {
+            return config;
+        }
+
+        if (parsed is not JsonObject root)
+            return config;
+
+        if (root.TryGetPropertyValue(nameof(SchemaVersion), out var versionNode)
+            && versionNode is JsonValue versionValue
+            && versionValue.TryGetValue<int>(out var schemaVersion)
+            && schemaVersion >= CurrentSchemaVersion)
+        {
+            return config;
+        }
+
+        if (!root.TryGetPropertyValue(nameof(Targets), out var targetsNode) || targetsNode is null)
+        {
+            string? legacyWebhookUrl = null;
+            if (root.TryGetPropertyValue("DiscordWebhookUrl", out var webhookNode)
+                && webhookNode is JsonValue webhookValue)
+            {
+                webhookValue.TryGetValue(out legacyWebhookUrl);
+            }
+
+            if (!string.IsNullOrWhiteSpace(legacyWebhookUrl))
+            {
+                var enabledEventsNode = root.TryGetPropertyValue("EnabledEvents", out var existingEvents)
+                    && existingEvents is JsonObject eventsObject
+                        ? eventsObject.DeepClone()
+                        : JsonSerializer.SerializeToNode(new EnabledEventsConfiguration());
+
+                root[nameof(Targets)] = new JsonArray
+                {
+                    new JsonObject
+                    {
+                        [nameof(NotificationTargetConfiguration.Id)] = Guid.NewGuid().ToString("N"),
+                        [nameof(NotificationTargetConfiguration.Name)] = "Default Discord",
+                        [nameof(NotificationTargetConfiguration.Type)] = DiscordNotificationProvider.ProviderId,
+                        [nameof(NotificationTargetConfiguration.Enabled)] = true,
+                        [nameof(NotificationTargetConfiguration.EnabledEvents)] = enabledEventsNode,
+                        [nameof(NotificationTargetConfiguration.Discord)] = new JsonObject
+                        {
+                            [nameof(DiscordTargetSettings.WebhookUrl)] = legacyWebhookUrl,
+                        },
+                    },
+                };
+            }
+            else
+            {
+                root[nameof(Targets)] = new JsonArray();
+            }
+        }
+
+        root.Remove("DiscordWebhookUrl");
+        root.Remove("EnabledEvents");
+        root[nameof(SchemaVersion)] = CurrentSchemaVersion;
+
+        return root.ToJsonString(MigrationJsonOptions);
+    }
 
     /// <inheritdoc />
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Validate(
@@ -67,13 +152,6 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         ArgumentNullException.ThrowIfNull(config);
 
         var errors = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-
-        if (!string.IsNullOrWhiteSpace(config.DiscordWebhookUrl)
-            && !DiscordWebhookClient.IsValidWebhookUrl(config.DiscordWebhookUrl))
-        {
-            errors[nameof(DiscordWebhookUrl)] =
-                ["The Discord Webhook URL must be a valid HTTPS Discord webhook endpoint."];
-        }
 
         if (!string.IsNullOrWhiteSpace(config.ShokoWebUiBaseUrl)
             && !TokenMapBuilder.TryParseBaseUri(config.ShokoWebUiBaseUrl, out _))
@@ -108,18 +186,75 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
             }
         }
 
+        if (config.Targets is { Count: > 0 } targets)
+        {
+            var providersById = ResolveProviders(pluginManager, includeSingleDiscordFallback: false);
+            var seenIds = new HashSet<string>(StringComparer.Ordinal);
+
+            for (var i = 0; i < targets.Count; i++)
+            {
+                var prefix = $"{nameof(Targets)}[{i.ToString(CultureInfo.InvariantCulture)}]";
+                var target = targets[i];
+                if (target is null)
+                {
+                    errors[prefix] = ["Notification target cannot be null."];
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(target.Id))
+                {
+                    errors[$"{prefix}.{nameof(NotificationTargetConfiguration.Id)}"] =
+                        ["A notification target ID is required."];
+                }
+                else if (!seenIds.Add(target.Id.Trim()))
+                {
+                    errors[$"{prefix}.{nameof(NotificationTargetConfiguration.Id)}"] =
+                        ["Notification target IDs must be unique."];
+                }
+
+                if (string.IsNullOrWhiteSpace(target.Name))
+                {
+                    errors[$"{prefix}.{nameof(NotificationTargetConfiguration.Name)}"] =
+                        ["A notification target name is required."];
+                }
+
+                if (string.IsNullOrWhiteSpace(target.Type))
+                {
+                    errors[$"{prefix}.{nameof(NotificationTargetConfiguration.Type)}"] =
+                        ["A notification target type is required."];
+                    continue;
+                }
+
+                var targetType = target.Type.Trim();
+                if (providersById.TryGetValue(targetType, out var provider))
+                {
+                    provider.Validate(target, prefix, errors);
+                }
+                else if (providersById.Count == 0
+                    && string.Equals(targetType, DiscordNotificationProvider.ProviderId, StringComparison.OrdinalIgnoreCase))
+                {
+                    DiscordNotificationProvider.ValidateTarget(target, prefix, errors);
+                }
+                else
+                {
+                    errors[$"{prefix}.{nameof(NotificationTargetConfiguration.Type)}"] =
+                        [$"Unsupported notification target type '{targetType}'."];
+                }
+            }
+        }
+
         return errors;
     }
 
     /// <summary>
-    /// Sends a test notification to the currently configured Discord Webhook URL.
+    /// Sends a test notification concurrently to all enabled notification targets.
     /// </summary>
     /// <param name="context">Configuration action context supplied by Shoko Server.</param>
-    /// <returns>Inline UI action result indicating success, validation warning, or failure.</returns>
-    [Display(Name = "Test Webhook", Description = "Send a test notification to the configured Discord Webhook URL.")]
+    /// <returns>Inline UI action result summarising per-target test outcomes.</returns>
+    [Display(Name = "Test All Targets", Description = "Send a test notification to all enabled notification targets.")]
     [CustomAction(Theme = DisplayColorTheme.Primary, Position = DisplayButtonPosition.End)]
-    public ConfigurationActionResult TestWebhook(ConfigurationActionContext<ShokoDenDenConfiguration> context) =>
-        SendTestWebhook(context, TimeSpan.FromSeconds(10));
+    public ConfigurationActionResult TestAllTargets(ConfigurationActionContext<ShokoDenDenConfiguration> context) =>
+        SendTestAllTargets(context, TimeSpan.FromSeconds(10));
 
     /// <summary>
     /// Restores <c>templates.json</c> to the built-in default notification card templates.
@@ -149,47 +284,156 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
         }
     }
 
-    internal ConfigurationActionResult SendTestWebhook(
+    internal ConfigurationActionResult SendTestAllTargets(
         ConfigurationActionContext<ShokoDenDenConfiguration> context,
         TimeSpan timeout)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var webhookUrl = context.Configuration?.DiscordWebhookUrl;
-        if (string.IsNullOrWhiteSpace(webhookUrl))
-            return new("Please enter a Discord Webhook URL first.", DisplayColorTheme.Warning);
+        var enabledTargets = context.Configuration?.Targets?
+            .Where(t => t is { Enabled: true })
+            .ToList() ?? [];
 
-        if (!DiscordWebhookClient.IsValidWebhookUrl(webhookUrl))
-            return new("The Discord Webhook URL must be a valid HTTPS Discord webhook endpoint.", DisplayColorTheme.Warning);
+        if (enabledTargets.Count == 0)
+            return new("No enabled notification targets are configured.", DisplayColorTheme.Warning);
 
         try
         {
-            var client = context.PluginManager.GetRequiredService<DiscordWebhookClient>();
             var templateProvider = context.PluginManager.GetRequiredService<NotificationTemplateProvider>();
             var templates = templateProvider.GetTemplates();
-            var sampleTokens = TokenMapBuilder.CreateSampleTokenMap(context.Configuration?.ShokoWebUiBaseUrl);
-            var envelope = DiscordEmbedFormatter.TestNotification(
-                templates,
-                sampleTokens,
-                context.Configuration?.InstanceName);
+            var providersById = ResolveProviders(context.PluginManager, includeSingleDiscordFallback: true);
 
             using var cts = new CancellationTokenSource(timeout);
-            var sent = client.SendNotificationAsync(webhookUrl, envelope, cts.Token)
+            var results = Task.WhenAll(
+                    enabledTargets.Select(target =>
+                        TestTargetAsync(target, context, templates, providersById, cts.Token)))
                 .GetAwaiter()
                 .GetResult();
 
-            if (sent)
-                return new("Test notification sent successfully.", DisplayColorTheme.Important);
+            var passedCount = results.Count(r => r.Success);
+            var failedLabels = results.Where(r => !r.Success).Select(r => r.Label).ToList();
+
+            if (failedLabels.Count == 0)
+            {
+                var noun = passedCount == 1 ? "target" : "targets";
+                return new(
+                    $"Test notification sent successfully to {passedCount.ToString(CultureInfo.InvariantCulture)} enabled {noun}.",
+                    DisplayColorTheme.Important);
+            }
+
+            if (passedCount > 0)
+            {
+                return new(
+                    $"Sent {passedCount.ToString(CultureInfo.InvariantCulture)} of {results.Length.ToString(CultureInfo.InvariantCulture)} test notifications. Failed: {string.Join(", ", failedLabels)}.",
+                    DisplayColorTheme.Warning);
+            }
 
             if (cts.IsCancellationRequested)
-                return new("Timed out while sending the test notification to Discord.", DisplayColorTheme.Danger);
+            {
+                return new(
+                    $"Timed out while sending test notifications ({results.Length.ToString(CultureInfo.InvariantCulture)} failed: {string.Join(", ", failedLabels)}).",
+                    DisplayColorTheme.Danger);
+            }
 
-            return new("Failed to send the test notification. Check the Shoko Server logs for details.", DisplayColorTheme.Danger);
+            var failedNoun = results.Length == 1 ? "target" : "targets";
+            return new(
+                $"Failed to send test notifications to {results.Length.ToString(CultureInfo.InvariantCulture)} {failedNoun}: {string.Join(", ", failedLabels)}.",
+                DisplayColorTheme.Danger);
         }
         catch (Exception ex)
         {
-            context.Logger.LogError(ex, "Unexpected error while sending Discord test notification.");
-            return new("An unexpected error occurred while sending the test notification.", DisplayColorTheme.Danger);
+            context.Logger.LogError(ex, "Unexpected error while sending test notifications.");
+            return new("An unexpected error occurred while sending test notifications.", DisplayColorTheme.Danger);
+        }
+    }
+
+    private static Dictionary<string, INotificationProvider> ResolveProviders(
+        IPluginManager? pluginManager,
+        bool includeSingleDiscordFallback)
+    {
+        var providersById = new Dictionary<string, INotificationProvider>(StringComparer.OrdinalIgnoreCase);
+        if (pluginManager is null)
+            return providersById;
+
+        var registered = pluginManager.GetService<IEnumerable<INotificationProvider>>();
+        if (registered is not null)
+        {
+            foreach (var provider in registered)
+            {
+                if (provider is not null && !string.IsNullOrWhiteSpace(provider.Id))
+                    providersById[provider.Id.Trim()] = provider;
+            }
+        }
+
+        if (includeSingleDiscordFallback
+            && providersById.Count == 0
+            && pluginManager.GetService<DiscordNotificationProvider>() is { } discordProvider)
+        {
+            providersById[discordProvider.Id] = discordProvider;
+        }
+
+        return providersById;
+    }
+
+    private static async Task<(string Label, bool Success)> TestTargetAsync(
+        NotificationTargetConfiguration target,
+        ConfigurationActionContext<ShokoDenDenConfiguration> context,
+        NotificationTemplateSet templates,
+        IReadOnlyDictionary<string, INotificationProvider> providersById,
+        CancellationToken cancellationToken)
+    {
+        var label = !string.IsNullOrWhiteSpace(target.Name)
+            ? target.Name.Trim()
+            : !string.IsNullOrWhiteSpace(target.Id)
+                ? target.Id.Trim()
+                : "Unnamed target";
+
+        if (string.IsNullOrWhiteSpace(target.Type)
+            || !providersById.TryGetValue(target.Type.Trim(), out var provider))
+        {
+            context.Logger.LogWarning(
+                "Skipping test notification for target {TargetName} ({TargetId}) due to unsupported type '{TargetType}'.",
+                target.Name,
+                target.Id,
+                target.Type);
+            return (label, false);
+        }
+
+        var targetErrors = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        provider.Validate(target, string.Empty, targetErrors);
+        if (targetErrors.Count > 0)
+        {
+            context.Logger.LogWarning(
+                "Skipping test notification for target {TargetName} ({TargetId}) because its configuration failed validation.",
+                target.Name,
+                target.Id);
+            return (label, false);
+        }
+
+        try
+        {
+            var sampleTokens = TokenMapBuilder.CreateSampleTokenMap(
+                context.Configuration?.ShokoWebUiBaseUrl,
+                target.SeriesTitleLanguageOverride,
+                target.EpisodeTitleLanguageOverride);
+            var notification = TemplateRenderer.RenderNotification(
+                "EpisodeMatched",
+                templates.EpisodeMatched,
+                sampleTokens,
+                SampleEmbedColor,
+                RenderedNotification.ResolveAuthorName(target.InstanceName, context.Configuration?.InstanceName));
+
+            var sent = await provider.SendAsync(target, notification, cancellationToken).ConfigureAwait(false);
+            return (label, sent);
+        }
+        catch (Exception ex)
+        {
+            context.Logger.LogError(
+                ex,
+                "Unexpected error while sending test notification to target {TargetName} ({TargetId}).",
+                target.Name,
+                target.Id);
+            return (label, false);
         }
     }
 

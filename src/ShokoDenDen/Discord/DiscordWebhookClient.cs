@@ -94,7 +94,10 @@ public sealed class DiscordWebhookClient
     public Task<bool> SendNotificationAsync(NotificationEnvelope envelope, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        var webhookUrl = _configurationProvider.Load().DiscordWebhookUrl;
+        var webhookUrl = _configurationProvider.Load().Targets?
+            .FirstOrDefault(t => t is { Enabled: true }
+                && string.Equals(t.Type, DiscordNotificationProvider.ProviderId, StringComparison.OrdinalIgnoreCase))
+            ?.Discord?.WebhookUrl;
         return SendNotificationAsync(webhookUrl, envelope, cancellationToken);
     }
 
