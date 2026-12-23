@@ -69,6 +69,7 @@ public class ShokoDenDenPlugin : IPlugin<ShokoDenDenConfiguration>, IPluginServi
         serviceCollection.AddSingleton<TokenMapBuilder>();
         serviceCollection.AddSingleton<DiscordNotificationProvider>();
         serviceCollection.AddSingleton<INotificationProvider>(sp => sp.GetRequiredService<DiscordNotificationProvider>());
+        serviceCollection.AddSingleton<NotificationDispatcher>();
         serviceCollection.AddHostedService<EventSubscriberService>();
     }
 }

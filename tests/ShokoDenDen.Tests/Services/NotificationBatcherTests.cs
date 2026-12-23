@@ -1,6 +1,5 @@
 using Shoko.Abstractions.Metadata.Enums;
 using ShokoDenDen.Configuration;
-using ShokoDenDen.Discord;
 using ShokoDenDen.Services;
 using ShokoDenDen.Templates;
 
@@ -9,18 +8,14 @@ namespace ShokoDenDen.Tests.Services;
 public class NotificationBatcherTests
 {
     [Fact]
-    public void Add_SingleEpisodeBelowMinimumBatchSize_FlushesOriginalEnvelopeAfterWindow()
+    public void Add_SingleEpisodeBelowMinimumBatchSize_FlushesSingleItemAfterWindow()
     {
         var timeProvider = new FakeTimeProvider();
-        var emitted = new List<NotificationEnvelope>();
-        var batchFormatCalls = 0;
+        var singles = new List<EpisodeBatchItem>();
+        var batchCalls = 0;
         using var batcher = new NotificationBatcher<EpisodeBatchItem>(
-            emitted.Add,
-            items =>
-            {
-                batchFormatCalls++;
-                return CreateEnvelope($"Batched {items.Count}");
-            },
+            singles.Add,
+            _ => batchCalls++,
             timeProvider);
 
         var settings = new ShokoDenDenConfiguration.BatchingConfiguration
@@ -31,30 +26,26 @@ public class NotificationBatcherTests
             MinimumBatchSize = 2,
         };
 
-        var single = CreateEnvelope("Single Episode 1");
-        batcher.Add(CreateItem(seriesId: 10, episodeNumber: 1, single), settings);
+        var single = CreateItem(seriesId: 10, episodeNumber: 1);
+        batcher.Add(single, settings);
 
         timeProvider.Advance(TimeSpan.FromSeconds(14));
-        Assert.Empty(emitted);
+        Assert.Empty(singles);
 
         timeProvider.Advance(TimeSpan.FromSeconds(1));
-        Assert.Same(single, Assert.Single(emitted));
-        Assert.Equal(0, batchFormatCalls);
+        Assert.Same(single, Assert.Single(singles));
+        Assert.Equal(0, batchCalls);
     }
 
     [Fact]
     public void Add_MultipleEpisodesForSameSeries_ResetsDebounceWindowAndEmitsOneBatch()
     {
         var timeProvider = new FakeTimeProvider();
-        var emitted = new List<NotificationEnvelope>();
-        IReadOnlyList<EpisodeBatchItem>? formattedItems = null;
+        var singles = new List<EpisodeBatchItem>();
+        var batches = new List<IReadOnlyList<EpisodeBatchItem>>();
         using var batcher = new NotificationBatcher<EpisodeBatchItem>(
-            emitted.Add,
-            items =>
-            {
-                formattedItems = items;
-                return CreateEnvelope($"Batched {items.Count}");
-            },
+            singles.Add,
+            items => batches.Add([.. items]),
             timeProvider);
 
         var settings = new ShokoDenDenConfiguration.BatchingConfiguration
@@ -67,31 +58,30 @@ public class NotificationBatcherTests
 
         batcher.Add(CreateItem(seriesId: 42, episodeNumber: 1), settings);
         timeProvider.Advance(TimeSpan.FromSeconds(10));
-        Assert.Empty(emitted);
+        Assert.Empty(batches);
 
         batcher.Add(CreateItem(seriesId: 42, episodeNumber: 2), settings);
         timeProvider.Advance(TimeSpan.FromSeconds(10));
-        Assert.Empty(emitted);
+        Assert.Empty(batches);
 
         batcher.Add(CreateItem(seriesId: 42, episodeNumber: 3), settings);
         timeProvider.Advance(TimeSpan.FromSeconds(14));
-        Assert.Empty(emitted);
+        Assert.Empty(batches);
 
         timeProvider.Advance(TimeSpan.FromSeconds(1));
-        var envelope = Assert.Single(emitted);
-        Assert.Equal("Batched 3", envelope.Payload.Embeds![0].Title);
-        Assert.NotNull(formattedItems);
-        Assert.Equal(3, formattedItems.Count);
+        var batch = Assert.Single(batches);
+        Assert.Equal(3, batch.Count);
+        Assert.Empty(singles);
     }
 
     [Fact]
     public void Add_SeparateSeries_BatchAndFlushIndependently()
     {
         var timeProvider = new FakeTimeProvider();
-        var emitted = new List<NotificationEnvelope>();
+        var batches = new List<string>();
         using var batcher = new NotificationBatcher<EpisodeBatchItem>(
-            emitted.Add,
-            items => CreateEnvelope($"Series {items[0].SeriesId}: {items.Count}"),
+            _ => { },
+            items => batches.Add($"Series {items[0].SeriesId}: {items.Count}"),
             timeProvider);
 
         var settings = new ShokoDenDenConfiguration.BatchingConfiguration
@@ -110,22 +100,20 @@ public class NotificationBatcherTests
         batcher.Add(CreateItem(seriesId: 2, episodeNumber: 2), settings);
 
         timeProvider.Advance(TimeSpan.FromSeconds(4));
-        var first = Assert.Single(emitted);
-        Assert.Equal("Series 1: 2", first.Payload.Embeds![0].Title);
+        Assert.Equal("Series 1: 2", Assert.Single(batches));
 
         timeProvider.Advance(TimeSpan.FromSeconds(6));
-        Assert.Equal(2, emitted.Count);
-        Assert.Equal("Series 2: 2", emitted[1].Payload.Embeds![0].Title);
+        Assert.Equal(["Series 1: 2", "Series 2: 2"], batches);
     }
 
     [Fact]
     public void Add_ContinuousArrivals_ForcesFlushAtMaxWaitSecondsCeiling()
     {
         var timeProvider = new FakeTimeProvider();
-        var emitted = new List<NotificationEnvelope>();
+        var batches = new List<IReadOnlyList<EpisodeBatchItem>>();
         using var batcher = new NotificationBatcher<EpisodeBatchItem>(
-            emitted.Add,
-            items => CreateEnvelope($"Batched {items.Count}"),
+            _ => { },
+            items => batches.Add([.. items]),
             timeProvider);
 
         var settings = new ShokoDenDenConfiguration.BatchingConfiguration
@@ -145,21 +133,21 @@ public class NotificationBatcherTests
         timeProvider.Advance(TimeSpan.FromSeconds(8));
         batcher.Add(CreateItem(seriesId: 99, episodeNumber: 4), settings);
 
-        Assert.Empty(emitted);
+        Assert.Empty(batches);
 
         timeProvider.Advance(TimeSpan.FromSeconds(1));
-        var envelope = Assert.Single(emitted);
-        Assert.Equal("Batched 4", envelope.Payload.Embeds![0].Title);
+        Assert.Equal(4, Assert.Single(batches).Count);
     }
 
     [Fact]
     public void Add_FiftyItemsSafetyCap_FlushesImmediatelyAndStartsFreshBatch()
     {
         var timeProvider = new FakeTimeProvider();
-        var emitted = new List<NotificationEnvelope>();
+        var singles = new List<EpisodeBatchItem>();
+        var batches = new List<IReadOnlyList<EpisodeBatchItem>>();
         using var batcher = new NotificationBatcher<EpisodeBatchItem>(
-            emitted.Add,
-            items => CreateEnvelope($"Batched {items.Count}"),
+            singles.Add,
+            items => batches.Add([.. items]),
             timeProvider);
 
         var settings = new ShokoDenDenConfiguration.BatchingConfiguration
@@ -173,26 +161,27 @@ public class NotificationBatcherTests
         for (var i = 1; i <= NotificationBatcher<EpisodeBatchItem>.MaxBatchSize; i++)
             batcher.Add(CreateItem(seriesId: 50, episodeNumber: i), settings);
 
-        var firstBatch = Assert.Single(emitted);
-        Assert.Equal("Batched 50", firstBatch.Payload.Embeds![0].Title);
+        Assert.Equal(50, Assert.Single(batches).Count);
+        Assert.Empty(singles);
 
-        var item51 = CreateEnvelope("Single Episode 51");
-        batcher.Add(CreateItem(seriesId: 50, episodeNumber: 51, item51), settings);
-        Assert.Single(emitted);
+        var item51 = CreateItem(seriesId: 50, episodeNumber: 51);
+        batcher.Add(item51, settings);
+        Assert.Empty(singles);
 
         timeProvider.Advance(TimeSpan.FromSeconds(15));
-        Assert.Equal(2, emitted.Count);
-        Assert.Same(item51, emitted[1]);
+        Assert.Single(batches);
+        Assert.Same(item51, Assert.Single(singles));
     }
 
     [Fact]
     public void FlushAll_DrainsPendingBatchesRespectingMinimumBatchSize()
     {
         var timeProvider = new FakeTimeProvider();
-        var emitted = new List<NotificationEnvelope>();
+        var singles = new List<EpisodeBatchItem>();
+        var batches = new List<string>();
         using var batcher = new NotificationBatcher<EpisodeBatchItem>(
-            emitted.Add,
-            items => CreateEnvelope($"Batched {items[0].SeriesId}: {items.Count}"),
+            singles.Add,
+            items => batches.Add($"Batched {items[0].SeriesId}: {items.Count}"),
             timeProvider);
 
         var settings = new ShokoDenDenConfiguration.BatchingConfiguration
@@ -203,30 +192,30 @@ public class NotificationBatcherTests
             MinimumBatchSize = 2,
         };
 
-        var singleSeries2 = CreateEnvelope("Single Series 2");
+        var singleSeries2 = CreateItem(seriesId: 2, episodeNumber: 1);
         batcher.Add(CreateItem(seriesId: 1, episodeNumber: 1), settings);
         batcher.Add(CreateItem(seriesId: 1, episodeNumber: 2), settings);
-        batcher.Add(CreateItem(seriesId: 2, episodeNumber: 1, singleSeries2), settings);
+        batcher.Add(singleSeries2, settings);
 
         batcher.FlushAll();
 
-        Assert.Equal(2, emitted.Count);
-        Assert.Contains(emitted, e => e.Payload.Embeds![0].Title == "Batched 1: 2");
-        Assert.Contains(emitted, e => ReferenceEquals(e, singleSeries2));
+        Assert.Equal(["Batched 1: 2"], batches);
+        Assert.Same(singleSeries2, Assert.Single(singles));
 
         // Advancing time later should not double-emit.
         timeProvider.Advance(TimeSpan.FromSeconds(60));
-        Assert.Equal(2, emitted.Count);
+        Assert.Single(batches);
+        Assert.Single(singles);
     }
 
     [Fact]
     public void Dispose_CancelsPendingTimersAndIgnoresLateAdds()
     {
         var timeProvider = new FakeTimeProvider();
-        var emitted = new List<NotificationEnvelope>();
+        var emitted = 0;
         var batcher = new NotificationBatcher<EpisodeBatchItem>(
-            emitted.Add,
-            items => CreateEnvelope($"Batched {items.Count}"),
+            _ => emitted++,
+            _ => emitted++,
             timeProvider);
 
         var settings = new ShokoDenDenConfiguration.BatchingConfiguration
@@ -243,24 +232,24 @@ public class NotificationBatcherTests
         batcher.Add(CreateItem(seriesId: 10, episodeNumber: 2), settings);
         timeProvider.Advance(TimeSpan.FromSeconds(60));
 
-        Assert.Empty(emitted);
+        Assert.Equal(0, emitted);
     }
 
     [Fact]
     public async Task FlushAll_WaitsForInFlightTimerEmitBeforeReturning()
     {
         var timeProvider = new FakeTimeProvider();
-        var emitted = new List<NotificationEnvelope>();
-        using var formatEntered = new ManualResetEventSlim(false);
-        using var allowFormatFinish = new ManualResetEventSlim(false);
+        var batchCount = 0;
+        using var flushEntered = new ManualResetEventSlim(false);
+        using var allowFlushFinish = new ManualResetEventSlim(false);
 
         using var batcher = new NotificationBatcher<EpisodeBatchItem>(
-            emitted.Add,
-            items =>
+            _ => { },
+            _ =>
             {
-                formatEntered.Set();
-                Assert.True(allowFormatFinish.Wait(TimeSpan.FromSeconds(5)));
-                return CreateEnvelope($"Batched {items.Count}");
+                flushEntered.Set();
+                Assert.True(allowFlushFinish.Wait(TimeSpan.FromSeconds(5)));
+                Interlocked.Increment(ref batchCount);
             },
             timeProvider);
 
@@ -276,30 +265,31 @@ public class NotificationBatcherTests
         batcher.Add(CreateItem(seriesId: 15, episodeNumber: 2), settings);
 
         var advanceTask = Task.Run(() => timeProvider.Advance(TimeSpan.FromSeconds(15)));
-        Assert.True(formatEntered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(flushEntered.Wait(TimeSpan.FromSeconds(5)));
 
         var flushTask = Task.Run(() => batcher.FlushAll());
         Assert.NotSame(flushTask, await Task.WhenAny(flushTask, Task.Delay(50)));
 
-        allowFormatFinish.Set();
+        allowFlushFinish.Set();
         await advanceTask;
         await flushTask;
 
-        Assert.Single(emitted);
+        Assert.Equal(1, batchCount);
     }
 
-    private static EpisodeBatchItem CreateItem(int seriesId, int episodeNumber, NotificationEnvelope? single = null) =>
+    private static EpisodeBatchItem CreateItem(int seriesId, int episodeNumber) =>
         new(
             seriesId,
             [(EpisodeType.Episode, episodeNumber)],
             1_000_000,
             "SubsPlease",
             "1080p",
+            $"Series {seriesId}",
+            [],
+            $"Episode {episodeNumber}",
+            [],
             new Dictionary<string, string?> { ["series.title"] = $"Series {seriesId}" },
             null,
             null,
-            single ?? CreateEnvelope($"Single {seriesId}-{episodeNumber}"));
-
-    private static NotificationEnvelope CreateEnvelope(string title) =>
-        new(new DiscordWebhookPayload { Embeds = [new DiscordEmbed { Title = title }] });
+            null);
 }

@@ -1,5 +1,3 @@
-using ShokoDenDen.Discord;
-
 namespace ShokoDenDen.Templates;
 
 /// <summary>
@@ -11,9 +9,4 @@ public interface IBatchItem
     /// Gets the key items are grouped by; items sharing a key are debounced into one batch (ordinal comparison).
     /// </summary>
     string BatchKey { get; }
-
-    /// <summary>
-    /// Gets the pre-built individual envelope emitted when the batch stays below the minimum batch size.
-    /// </summary>
-    NotificationEnvelope SingleEnvelope { get; }
 }

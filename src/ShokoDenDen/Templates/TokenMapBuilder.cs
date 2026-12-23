@@ -170,9 +170,9 @@ public sealed partial class TokenMapBuilder
 
         var first = items[0];
         var tokens = new Dictionary<string, string?>(StringComparer.Ordinal);
-        if (first.SeriesTokens is not null)
+        if (first.SingleTokens is not null)
         {
-            foreach (var (key, value) in first.SeriesTokens)
+            foreach (var (key, value) in first.SingleTokens)
             {
                 if ((key.StartsWith("series.", StringComparison.Ordinal)
                         || key.StartsWith("link.", StringComparison.Ordinal)

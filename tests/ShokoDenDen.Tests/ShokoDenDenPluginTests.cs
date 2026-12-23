@@ -147,6 +147,9 @@ public class ShokoDenDenPluginTests
         Assert.Contains(services, d =>
             d.ServiceType == typeof(INotificationProvider) &&
             d.Lifetime == ServiceLifetime.Singleton);
+        Assert.Contains(services, d =>
+            d.ServiceType == typeof(NotificationDispatcher) &&
+            d.Lifetime == ServiceLifetime.Singleton);
 
         using var provider = services.BuildServiceProvider();
         var concrete = provider.GetRequiredService<DiscordNotificationProvider>();

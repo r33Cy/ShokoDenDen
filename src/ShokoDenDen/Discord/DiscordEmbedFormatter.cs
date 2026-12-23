@@ -26,13 +26,11 @@ public static class DiscordEmbedFormatter
     /// </summary>
     internal const string DuplicateFileRemovedEventName = "DuplicateFileRemoved";
 
-    private const int ColorGreen = 0x57F287;
-    private const int ColorRed = 0xED4245;
-    private const int ColorBlue = 0x5865F2;
-    private const int ColorYellow = 0xFEE75C;
-    private const int ColorOrange = 0xE67E22;
-
-    private static readonly DiscordEmbedFooter DefaultFooter = new() { Text = DefaultInstanceName };
+    internal const int ColorGreen = 0x57F287;
+    internal const int ColorRed = 0xED4245;
+    internal const int ColorBlue = 0x5865F2;
+    internal const int ColorYellow = 0xFEE75C;
+    internal const int ColorOrange = 0xE67E22;
 
     /// <summary>
     /// Formats a <see cref="Shoko.Abstractions.Video.Services.IVideoReleaseService.ReleaseSaved"/> event
@@ -103,17 +101,26 @@ public static class DiscordEmbedFormatter
     /// <param name="e">Video file detected event arguments.</param>
     /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
     /// <returns>Notification envelope with empty attachments.</returns>
-    public static NotificationEnvelope FormatVideoFileDetected(VideoFileDetectedEventArgs e, string? instanceName = null)
+    public static NotificationEnvelope FormatVideoFileDetected(VideoFileDetectedEventArgs e, string? instanceName = null) =>
+        FromRenderedNotification(BuildVideoFileDetectedNotification(e, instanceName));
+
+    /// <summary>
+    /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a <see cref="IVideoService.VideoFileDetected"/> event.
+    /// </summary>
+    /// <param name="e">Video file detected event arguments.</param>
+    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <returns>Platform-agnostic rendered notification.</returns>
+    internal static RenderedNotification BuildVideoFileDetectedNotification(VideoFileDetectedEventArgs e, string? instanceName = null)
     {
         ArgumentNullException.ThrowIfNull(e);
 
-        var fields = new List<DiscordEmbedField>();
+        var fields = new List<NotificationField>();
         var fileName = TokenMapBuilder.FirstNonEmpty(Path.GetFileName(e.RelativePath), e.RelativePath);
         AddFieldIfNotEmpty(fields, "File", fileName);
         AddPathFieldIfDistinct(fields, e.RelativePath, fileName);
         AddFieldIfNotEmpty(fields, "Folder", e.ManagedFolder?.Name, inline: true);
 
-        return BuildEnvelope("Video File Detected", ColorBlue, instanceName, fields: fields);
+        return BuildNotification(nameof(IVideoService.VideoFileDetected), "Video File Detected", ColorBlue, instanceName, fields);
     }
 
     /// <summary>
@@ -122,11 +129,20 @@ public static class DiscordEmbedFormatter
     /// <param name="e">Video file hashed event arguments.</param>
     /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
     /// <returns>Notification envelope with empty attachments.</returns>
-    public static NotificationEnvelope FormatVideoFileHashed(VideoFileHashedEventArgs e, string? instanceName = null)
+    public static NotificationEnvelope FormatVideoFileHashed(VideoFileHashedEventArgs e, string? instanceName = null) =>
+        FromRenderedNotification(BuildVideoFileHashedNotification(e, instanceName));
+
+    /// <summary>
+    /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a <see cref="IVideoService.VideoFileHashed"/> event.
+    /// </summary>
+    /// <param name="e">Video file hashed event arguments.</param>
+    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <returns>Platform-agnostic rendered notification.</returns>
+    internal static RenderedNotification BuildVideoFileHashedNotification(VideoFileHashedEventArgs e, string? instanceName = null)
     {
         ArgumentNullException.ThrowIfNull(e);
 
-        var fields = new List<DiscordEmbedField>();
+        var fields = new List<NotificationField>();
         AddFieldIfNotEmpty(fields, "File", ResolveFileName(e.File, e.Video, e.RelativePath));
 
         var size = TokenMapBuilder.ResolveFileSize(e.File, e.Video);
@@ -135,7 +151,7 @@ public static class DiscordEmbedFormatter
 
         AddFieldIfNotEmpty(fields, "ED2K", e.Video?.ED2K, inline: true);
 
-        return BuildEnvelope("Video File Hashed", ColorBlue, instanceName, fields: fields);
+        return BuildNotification(nameof(IVideoService.VideoFileHashed), "Video File Hashed", ColorBlue, instanceName, fields);
     }
 
     /// <summary>
@@ -144,15 +160,24 @@ public static class DiscordEmbedFormatter
     /// <param name="e">Video file relocated event arguments.</param>
     /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
     /// <returns>Notification envelope with empty attachments.</returns>
-    public static NotificationEnvelope FormatVideoFileRelocated(VideoFileRelocatedEventArgs e, string? instanceName = null)
+    public static NotificationEnvelope FormatVideoFileRelocated(VideoFileRelocatedEventArgs e, string? instanceName = null) =>
+        FromRenderedNotification(BuildVideoFileRelocatedNotification(e, instanceName));
+
+    /// <summary>
+    /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a <see cref="IVideoService.VideoFileRelocated"/> event.
+    /// </summary>
+    /// <param name="e">Video file relocated event arguments.</param>
+    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <returns>Platform-agnostic rendered notification.</returns>
+    internal static RenderedNotification BuildVideoFileRelocatedNotification(VideoFileRelocatedEventArgs e, string? instanceName = null)
     {
         ArgumentNullException.ThrowIfNull(e);
 
-        var fields = new List<DiscordEmbedField>();
+        var fields = new List<NotificationField>();
         AddFieldIfNotEmpty(fields, "From", e.PreviousRelativePath);
         AddFieldIfNotEmpty(fields, "To", e.RelativePath);
 
-        return BuildEnvelope("Video File Relocated", ColorYellow, instanceName, fields: fields);
+        return BuildNotification(nameof(IVideoService.VideoFileRelocated), "Video File Relocated", ColorYellow, instanceName, fields);
     }
 
     /// <summary>
@@ -162,18 +187,28 @@ public static class DiscordEmbedFormatter
     /// <param name="keptCopy">Another file of the same video that survives the delete (see <see cref="FindKeptCopy"/>), or <c>null</c> when the deleted file was the last copy.</param>
     /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
     /// <returns>A red delete card, or a blue duplicate-removed card when <paramref name="keptCopy"/> is set; attachments are empty.</returns>
-    public static NotificationEnvelope FormatVideoFileDeleted(VideoFileEventArgs e, IVideoFile? keptCopy, string? instanceName = null)
+    public static NotificationEnvelope FormatVideoFileDeleted(VideoFileEventArgs e, IVideoFile? keptCopy, string? instanceName = null) =>
+        FromRenderedNotification(BuildVideoFileDeletedNotification(e, keptCopy, instanceName));
+
+    /// <summary>
+    /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a <see cref="IVideoService.VideoFileDeleted"/> event.
+    /// </summary>
+    /// <param name="e">Video file deleted event arguments.</param>
+    /// <param name="keptCopy">Another file of the same video that survives the delete (see <see cref="FindKeptCopy"/>), or <c>null</c> when the deleted file was the last copy.</param>
+    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <returns>Platform-agnostic rendered notification.</returns>
+    internal static RenderedNotification BuildVideoFileDeletedNotification(VideoFileEventArgs e, IVideoFile? keptCopy, string? instanceName = null)
     {
         ArgumentNullException.ThrowIfNull(e);
 
-        var fields = new List<DiscordEmbedField>();
+        var fields = new List<NotificationField>();
         var fileName = ResolveFileName(e.File, e.Video, e.RelativePath);
         AddFieldIfNotEmpty(fields, "File", fileName);
 
         if (keptCopy is null)
         {
             AddPathFieldIfDistinct(fields, e.RelativePath, fileName);
-            return BuildEnvelope("Video File Deleted", ColorRed, instanceName, fields: fields);
+            return BuildNotification(nameof(IVideoService.VideoFileDeleted), "Video File Deleted", ColorRed, instanceName, fields);
         }
 
         AddFieldIfNotEmpty(fields, "Kept", TokenMapBuilder.FirstNonEmpty(keptCopy.RelativePath, keptCopy.FileName));
@@ -181,7 +216,7 @@ public static class DiscordEmbedFormatter
         if (size > 0)
             AddFieldIfNotEmpty(fields, "Size", TokenMapBuilder.FormatFileSize(size), inline: true);
 
-        return BuildEnvelope("Duplicate File Removed", ColorBlue, instanceName, fields: fields);
+        return BuildNotification(DuplicateFileRemovedEventName, "Duplicate File Removed", ColorBlue, instanceName, fields);
     }
 
     /// <summary>
@@ -206,6 +241,21 @@ public static class DiscordEmbedFormatter
     public static NotificationEnvelope FormatVideoFilesBatched(
         string eventName,
         IReadOnlyList<FileEventBatchItem> items,
+        string? instanceName = null) =>
+        FromRenderedNotification(BuildVideoFilesBatchedNotification(eventName, items, instanceName));
+
+    /// <summary>
+    /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a debounced batch of video file events,
+    /// failed release matches (<c>SearchCompleted</c>), or release deletions (<c>ReleaseDeleted</c>).
+    /// </summary>
+    /// <param name="eventName">Batch event name (for example <c>VideoFileHashed</c>, <c>SearchCompleted</c> or <c>ReleaseDeleted</c>).</param>
+    /// <param name="items">Batched file snapshots; the <c>Files</c> field lists their names alphabetically.</param>
+    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <returns>Platform-agnostic rendered notification.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="eventName"/> is not a supported batched event name.</exception>
+    internal static RenderedNotification BuildVideoFilesBatchedNotification(
+        string eventName,
+        IReadOnlyList<FileEventBatchItem> items,
         string? instanceName = null)
     {
         ArgumentNullException.ThrowIfNull(eventName);
@@ -225,7 +275,7 @@ public static class DiscordEmbedFormatter
             _ => throw new ArgumentOutOfRangeException(nameof(eventName), eventName, "Unsupported batched event name."),
         };
 
-        var fields = new List<DiscordEmbedField>();
+        var fields = new List<NotificationField>();
         var names = items
             .Where(item => !string.IsNullOrWhiteSpace(item.FileName))
             .Select(item => item.FileName!.Trim())
@@ -243,11 +293,12 @@ public static class DiscordEmbedFormatter
             AddFieldIfNotEmpty(fields, "Kept", $"{items.Count.ToString(CultureInfo.InvariantCulture)} {keptSuffix} in the library");
         }
 
-        return BuildEnvelope(
+        return BuildNotification(
+            eventName,
             $"{title} ({items.Count.ToString(CultureInfo.InvariantCulture)})",
             color,
             instanceName,
-            fields: fields);
+            fields);
     }
 
     private static string JoinNamesWithinFieldLimit(IReadOnlyList<string> names)
@@ -289,11 +340,20 @@ public static class DiscordEmbedFormatter
     /// <param name="e">Release deleted event arguments (<see cref="VideoReleaseDeletedEventArgs.Video"/> may be <c>null</c>).</param>
     /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
     /// <returns>Notification envelope with empty attachments.</returns>
-    public static NotificationEnvelope FormatReleaseDeleted(VideoReleaseDeletedEventArgs e, string? instanceName = null)
+    public static NotificationEnvelope FormatReleaseDeleted(VideoReleaseDeletedEventArgs e, string? instanceName = null) =>
+        FromRenderedNotification(BuildReleaseDeletedNotification(e, instanceName));
+
+    /// <summary>
+    /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a <see cref="IVideoReleaseService.ReleaseDeleted"/> event.
+    /// </summary>
+    /// <param name="e">Release deleted event arguments (<see cref="VideoReleaseDeletedEventArgs.Video"/> may be <c>null</c>).</param>
+    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <returns>Platform-agnostic rendered notification.</returns>
+    internal static RenderedNotification BuildReleaseDeletedNotification(VideoReleaseDeletedEventArgs e, string? instanceName = null)
     {
         ArgumentNullException.ThrowIfNull(e);
 
-        var fields = new List<DiscordEmbedField>();
+        var fields = new List<NotificationField>();
         var primaryFile = TokenMapBuilder.ResolvePrimaryFile(e.Video);
         var fileName = ResolveFileName(primaryFile, e.Video) ?? e.ReleaseInfo?.OriginalFilename;
         AddFieldIfNotEmpty(fields, "File", fileName);
@@ -307,7 +367,7 @@ public static class DiscordEmbedFormatter
         AddFieldIfNotEmpty(fields, "Provider", e.ReleaseInfo?.ProviderName, inline: true);
         AddFieldIfNotEmpty(fields, "Release URI", e.ReleaseInfo?.ReleaseURI);
 
-        return BuildEnvelope("Release Deleted", ColorOrange, instanceName, fields: fields);
+        return BuildNotification(nameof(IVideoReleaseService.ReleaseDeleted), "Release Deleted", ColorOrange, instanceName, fields);
     }
 
     /// <summary>
@@ -321,19 +381,54 @@ public static class DiscordEmbedFormatter
         ArgumentNullException.ThrowIfNull(e);
 
         var series = e.SeriesInfo;
-        var fields = new List<DiscordEmbedField>();
-        var title = series?.Title;
-        if (!string.IsNullOrWhiteSpace(title) && series?.AirDate is { } airDate)
-            title = $"{title.Trim()} ({airDate.Year.ToString(CultureInfo.InvariantCulture)})";
+        var shokoSeriesId = series is IShokoSeries { LocalID: > 0 } shokoSeries ? shokoSeries.LocalID : 0;
+        return FromRenderedNotification(BuildSeriesRemovedNotification(
+            series?.Title,
+            series?.AirDate?.Year,
+            series?.Type ?? AnimeType.Unknown,
+            shokoSeriesId,
+            instanceName));
+    }
+
+    /// <summary>
+    /// Builds a platform-agnostic <see cref="RenderedNotification"/> for a <see cref="IMetadataService.SeriesRemoved"/> event
+    /// from snapshotted series metadata.
+    /// </summary>
+    /// <param name="resolvedSeriesTitle">Resolved series title (after any per-target language override).</param>
+    /// <param name="seriesYear">Optional series air year.</param>
+    /// <param name="seriesType">Series anime type.</param>
+    /// <param name="shokoSeriesId">Local Shoko series ID (<c>0</c> when unavailable).</param>
+    /// <param name="instanceName">Optional custom author label (defaults to <c>ShokoDenDen</c>).</param>
+    /// <returns>Platform-agnostic rendered notification.</returns>
+    internal static RenderedNotification BuildSeriesRemovedNotification(
+        string? resolvedSeriesTitle,
+        int? seriesYear,
+        AnimeType seriesType,
+        int shokoSeriesId,
+        string? instanceName = null)
+    {
+        var fields = new List<NotificationField>();
+        var title = resolvedSeriesTitle;
+        if (!string.IsNullOrWhiteSpace(title) && seriesYear is { } year)
+            title = $"{title.Trim()} ({year.ToString(CultureInfo.InvariantCulture)})";
 
         AddFieldIfNotEmpty(fields, "Series", title);
-        if (series is not null && series.Type != AnimeType.Unknown)
-            AddFieldIfNotEmpty(fields, "Type", series.Type.ToString(), inline: true);
+        if (seriesType != AnimeType.Unknown)
+            AddFieldIfNotEmpty(fields, "Type", seriesType.ToString(), inline: true);
 
-        if (series is IShokoSeries { LocalID: > 0 } shokoSeries)
-            AddFieldIfNotEmpty(fields, "Shoko Series ID", shokoSeries.LocalID.ToString(CultureInfo.InvariantCulture), inline: true);
+        if (shokoSeriesId > 0)
+            AddFieldIfNotEmpty(fields, "Shoko Series ID", shokoSeriesId.ToString(CultureInfo.InvariantCulture), inline: true);
 
-        return BuildEnvelope("Series Removed", ColorRed, instanceName, fields: fields);
+        var tokens = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["embed.status"] = "Series Removed",
+        };
+        if (!string.IsNullOrWhiteSpace(resolvedSeriesTitle))
+            tokens["series.title"] = resolvedSeriesTitle.Trim();
+        if (seriesYear is { } tokenYear)
+            tokens["series.year"] = tokenYear.ToString(CultureInfo.InvariantCulture);
+
+        return BuildNotification(nameof(IMetadataService.SeriesRemoved), "Series Removed", ColorRed, instanceName, fields, tokens);
     }
 
     /// <summary>
@@ -562,7 +657,7 @@ public static class DiscordEmbedFormatter
         return $"attachment://{attachment.FileName}";
     }
 
-    private static bool CanResolveImage(IImage? image, IImageManager? imageManager) =>
+    internal static bool CanResolveImage(IImage? image, IImageManager? imageManager) =>
         image is not null && (TryResolveRemoteImageUrl(image, imageManager) is not null || IsAvailableImage(image));
 
     private static string? TryResolveRemoteImageUrl(IImage image, IImageManager? imageManager)
@@ -634,37 +729,27 @@ public static class DiscordEmbedFormatter
             ? DefaultInstanceName
             : TemplateRenderer.Truncate(instanceName.Trim(), TemplateRenderer.MaxAuthorNameLength);
 
-    private static NotificationEnvelope BuildEnvelope(
+    private static RenderedNotification BuildNotification(
+        string eventType,
         string title,
         int color,
-        string? instanceName = null,
-        IReadOnlyList<DiscordEmbedField>? fields = null)
-    {
-        var payload = new DiscordWebhookPayload
+        string? instanceName,
+        IReadOnlyList<NotificationField> fields,
+        IReadOnlyDictionary<string, string?>? tokens = null) =>
+        new()
         {
-            Embeds =
-            [
-                new DiscordEmbed
-                {
-                    Title = title,
-                    Color = color,
-                    Author = new DiscordEmbedAuthor
-                    {
-                        Name = ResolveAuthorName(instanceName),
-                        IconUrl = DefaultAuthorIconUrl,
-                    },
-                    Fields = fields is { Count: > 0 } ? fields : null,
-                    Footer = DefaultFooter,
-                    Timestamp = DateTimeOffset.UtcNow,
-                },
-            ],
+            EventType = eventType,
+            Title = title,
+            Color = color,
+            AuthorName = RenderedNotification.ResolveAuthorName(instanceName),
+            FooterText = DefaultInstanceName,
+            Timestamp = DateTimeOffset.UtcNow,
+            Fields = fields,
+            Tokens = tokens ?? new Dictionary<string, string?>(StringComparer.Ordinal),
         };
 
-        return new NotificationEnvelope(payload);
-    }
-
     private static void AddPathFieldIfDistinct(
-        List<DiscordEmbedField> fields,
+        List<NotificationField> fields,
         string? relativePath,
         string? fileName)
     {
@@ -677,7 +762,7 @@ public static class DiscordEmbedFormatter
     }
 
     private static void AddFieldIfNotEmpty(
-        List<DiscordEmbedField> fields,
+        List<NotificationField> fields,
         string name,
         string? value,
         bool inline = false)
@@ -685,12 +770,7 @@ public static class DiscordEmbedFormatter
         if (string.IsNullOrWhiteSpace(value))
             return;
 
-        fields.Add(new DiscordEmbedField
-        {
-            Name = name,
-            Value = TemplateRenderer.Truncate(value.Trim(), TemplateRenderer.MaxFieldValueLength),
-            Inline = inline,
-        });
+        fields.Add(new NotificationField(name, value.Trim(), inline));
     }
 
     internal static string? ResolveFileName(IVideoFile? file, IVideo? video, string? relativePath = null) =>

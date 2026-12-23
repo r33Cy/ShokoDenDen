@@ -1,4 +1,4 @@
-using ShokoDenDen.Discord;
+using ShokoDenDen.Notifications;
 
 namespace ShokoDenDen.Templates;
 
@@ -8,12 +8,12 @@ namespace ShokoDenDen.Templates;
 /// <param name="EventName">Video service event name (for example <c>VideoFileHashed</c>); also the batch key.</param>
 /// <param name="FileName">Resolved file name shown on the single card, if known.</param>
 /// <param name="FileSizeBytes">File size in bytes (0 when unavailable).</param>
-/// <param name="SingleEnvelope">Pre-built individual envelope for below-threshold passthrough.</param>
+/// <param name="SingleNotification">Pre-built individual platform-agnostic notification for below-threshold passthrough.</param>
 public sealed record FileEventBatchItem(
     string EventName,
     string? FileName,
     long FileSizeBytes,
-    NotificationEnvelope SingleEnvelope) : IBatchItem
+    RenderedNotification SingleNotification) : IBatchItem
 {
     /// <inheritdoc />
     public string BatchKey => EventName;

@@ -29,10 +29,16 @@ namespace ShokoDenDen.Tests.Services;
 public class EventSubscriberServiceTests : IDisposable
 {
     private const string ValidWebhookUrl = "https://discord.com/api/webhooks/123456789012345678/secret-token-value";
+    private const string SecondWebhookUrl = "https://discord.com/api/webhooks/987654321098765432/second-secret-token";
     private readonly List<string> _tempDirs = [];
+    private readonly List<NotificationDispatcher> _dispatchers = [];
+    private CapturingLogger<NotificationDispatcher>? _lastDispatcherLogger;
 
     public void Dispose()
     {
+        foreach (var dispatcher in _dispatchers)
+            dispatcher.Dispose();
+
         foreach (var dir in _tempDirs)
         {
             if (Directory.Exists(dir))
@@ -411,17 +417,17 @@ public class EventSubscriberServiceTests : IDisposable
             for (var i = 0; i < 260; i++)
                 releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
 
-            Assert.Single(logger.Entries, e =>
+            Assert.Single(_lastDispatcherLogger!.Entries, e =>
                 e.Level == LogLevel.Warning &&
-                e.Message.Contains("Notification queue is full", StringComparison.Ordinal));
+                e.Message.Contains("Notification queue for target", StringComparison.Ordinal));
 
             pauseGate.Set();
             await httpHandler.WaitForRequestCountAsync(257);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            while (!logger.Entries.Any(e => e.Message == "Dropped 4 notifications while the queue was full."))
+            while (!_lastDispatcherLogger.Entries.Any(e => e.Message.StartsWith("Dropped 4 notifications", StringComparison.Ordinal)))
                 await Task.Delay(10, timeout.Token);
 
-            Assert.Single(logger.Entries, e => e.Message.StartsWith("Dropped ", StringComparison.Ordinal));
+            Assert.Single(_lastDispatcherLogger.Entries, e => e.Message.StartsWith("Dropped ", StringComparison.Ordinal));
         }
         finally
         {
@@ -635,7 +641,7 @@ public class EventSubscriberServiceTests : IDisposable
             await httpHandler.WaitForRequestCountAsync(1);
 
             Assert.Equal(["Episode Matched"], httpHandler.DeliveredLabels);
-            Assert.Contains(logger.Entries, e =>
+            Assert.Contains(_lastDispatcherLogger!.Entries, e =>
                 e.Level == LogLevel.Error &&
                 e.Exception is InvalidOperationException);
         }
@@ -1829,12 +1835,445 @@ public class EventSubscriberServiceTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task EarlyShortCircuit_WhenNoEnabledTargetSubscribes_SkipsTokenExtractionAndDelivery()
+    {
+        var config = new ShokoDenDenConfiguration
+        {
+            Targets =
+            [
+                new NotificationTargetConfiguration
+                {
+                    Id = "disabled-target",
+                    Name = "Disabled",
+                    Enabled = false,
+                    Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl },
+                    EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { ReleaseSaved = true, SeriesAdded = true },
+                },
+                new NotificationTargetConfiguration
+                {
+                    Id = "other-events",
+                    Name = "Files Only",
+                    Enabled = true,
+                    Discord = new DiscordTargetSettings { WebhookUrl = SecondWebhookUrl },
+                    EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { ReleaseSaved = false, SeriesAdded = false, VideoFileDeleted = true },
+                },
+            ],
+        };
+
+        var (_, releaseProxy, metadataProxy, httpHandler, _, _, service) = CreateHarness(() => config);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var titleReadCount = 0;
+            var video = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.Series)] = new[]
+                {
+                    StubWith<IShokoSeries>(new Dictionary<string, object?>
+                    {
+                        [nameof(IShokoSeries.LocalID)] = 1,
+                        [nameof(IShokoSeries.Type)] = AnimeType.TV,
+                        [nameof(IShokoSeries.Title)] = "Should Not Read",
+                    }),
+                },
+                [nameof(IVideo.EarliestKnownName)] = "ignored.mkv",
+            });
+            var trackedSeries = DispatchProxy.Create<IShokoSeries, CallbackPropertyProxy>();
+            ((CallbackPropertyProxy)(object)trackedSeries).OnRead = name =>
+            {
+                if (name is nameof(IShokoSeries.Title) or nameof(IShokoSeries.Titles))
+                    Interlocked.Increment(ref titleReadCount);
+
+                return name == nameof(IShokoSeries.LocalID) ? 1 : name == nameof(IShokoSeries.Type) ? AnimeType.TV : null;
+            };
+
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = video,
+                ReleaseInfo = ManualRelease(),
+            });
+            metadataProxy.Raise(nameof(IMetadataService.SeriesAdded), new SeriesInfoUpdatedEventArgs(trackedSeries, UpdateReason.Added));
+
+            await Task.Delay(100);
+            Assert.Equal(0, titleReadCount);
+            Assert.Empty(httpHandler.Deliveries);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task MultiTargetFanOut_AppliesPerTargetTitleLanguagesAndInstanceName_OnSingleAndBatchedEvents()
+    {
+        var timeProvider = new FakeTimeProvider();
+        var config = new ShokoDenDenConfiguration
+        {
+            InstanceName = "GlobalShoko",
+            Batching = new ShokoDenDenConfiguration.BatchingConfiguration
+            {
+                Enabled = false,
+            },
+            Targets =
+            [
+                new NotificationTargetConfiguration
+                {
+                    Id = "english-target",
+                    Name = "English Feed",
+                    Enabled = true,
+                    Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl },
+                    SeriesTitleLanguageOverride = TitleLanguage.English,
+                    EpisodeTitleLanguageOverride = TitleLanguage.English,
+                    InstanceName = "EnglishBot",
+                    EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration
+                    {
+                        ReleaseSaved = true,
+                        SeriesAdded = true,
+                        SeriesRemoved = true,
+                    },
+                },
+                new NotificationTargetConfiguration
+                {
+                    Id = "mixed-target",
+                    Name = "Romaji/Japanese Feed",
+                    Enabled = true,
+                    Discord = new DiscordTargetSettings { WebhookUrl = SecondWebhookUrl },
+                    SeriesTitleLanguageOverride = TitleLanguage.Romaji,
+                    EpisodeTitleLanguageOverride = TitleLanguage.Japanese,
+                    InstanceName = null,
+                    EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration
+                    {
+                        ReleaseSaved = true,
+                        SeriesAdded = true,
+                        SeriesRemoved = true,
+                    },
+                },
+            ],
+        };
+
+        var (_, releaseProxy, metadataProxy, httpHandler, _, _, service) =
+            CreateHarness(() => config, timeProvider: timeProvider);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var series = CreateMultiLanguageSeries(10, "Default Title");
+            var ep1 = CreateMultiLanguageEpisode(101, 1, "Default Ep 1", "Ep 1 JP", "Ep 1 EN");
+
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = CreateMatchedVideo(series, ep1, 1001, "ep1.mkv"),
+                ReleaseInfo = ManualRelease(),
+            });
+            metadataProxy.Raise(nameof(IMetadataService.SeriesAdded), new SeriesInfoUpdatedEventArgs(series, UpdateReason.Added));
+            metadataProxy.Raise(nameof(IMetadataService.SeriesRemoved), new SeriesInfoUpdatedEventArgs(series, UpdateReason.Removed));
+
+            await httpHandler.WaitForRequestCountAsync(6);
+
+            Assert.Contains(httpHandler.Deliveries, d =>
+                d.RequestUrl == ValidWebhookUrl
+                && d.AuthorName == "EnglishBot"
+                && d.Title == "Frieren: Beyond Journey's End - Episode 1 - Ep 1 EN");
+            Assert.Contains(httpHandler.Deliveries, d =>
+                d.RequestUrl == SecondWebhookUrl
+                && d.AuthorName == "GlobalShoko"
+                && d.Title == "Sousou no Frieren - Episode 1 - Ep 1 JP");
+            Assert.Contains(httpHandler.Deliveries, d =>
+                d.RequestUrl == ValidWebhookUrl && d.Title == "Frieren: Beyond Journey's End");
+            Assert.Contains(httpHandler.Deliveries, d =>
+                d.RequestUrl == SecondWebhookUrl && d.Title == "Sousou no Frieren");
+            Assert.Contains(httpHandler.Deliveries, d =>
+                d.RequestUrl == ValidWebhookUrl
+                && d.Title == "Series Removed"
+                && d.Fields!.GetValueOrDefault("Series") == "Frieren: Beyond Journey's End (2023)");
+            Assert.Contains(httpHandler.Deliveries, d =>
+                d.RequestUrl == SecondWebhookUrl
+                && d.Title == "Series Removed"
+                && d.Fields!.GetValueOrDefault("Series") == "Sousou no Frieren (2023)");
+
+            // Now enable batching and flush two episodes for the same series.
+            config.Batching = new ShokoDenDenConfiguration.BatchingConfiguration
+            {
+                Enabled = true,
+                WindowSeconds = 10,
+                MaxWaitSeconds = 60,
+                MinimumBatchSize = 2,
+            };
+            var ep2 = CreateMultiLanguageEpisode(102, 2, "Default Ep 2", "Ep 2 JP", "Ep 2 EN");
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = CreateMatchedVideo(series, ep1, 1002, "ep1-b.mkv"),
+                ReleaseInfo = ManualRelease(),
+            });
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = CreateMatchedVideo(series, ep2, 1003, "ep2.mkv"),
+                ReleaseInfo = ManualRelease(),
+            });
+
+            timeProvider.Advance(TimeSpan.FromSeconds(10));
+            await httpHandler.WaitForRequestCountAsync(8);
+
+            Assert.Contains(httpHandler.Deliveries, d =>
+                d.RequestUrl == ValidWebhookUrl
+                && d.AuthorName == "EnglishBot"
+                && d.Title == "Frieren: Beyond Journey's End (2023)");
+            Assert.Contains(httpHandler.Deliveries, d =>
+                d.RequestUrl == SecondWebhookUrl
+                && d.AuthorName == "GlobalShoko"
+                && d.Title == "Sousou no Frieren (2023)");
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task BelowThresholdEpisodeFlush_PreservesFullSingleEpisodeDetailsAndLanguageOverrides()
+    {
+        var timeProvider = new FakeTimeProvider();
+        var config = new ShokoDenDenConfiguration
+        {
+            Batching = new ShokoDenDenConfiguration.BatchingConfiguration
+            {
+                Enabled = true,
+                WindowSeconds = 10,
+                MaxWaitSeconds = 60,
+                MinimumBatchSize = 2,
+            },
+            Targets =
+            [
+                new NotificationTargetConfiguration
+                {
+                    Id = "english-target",
+                    Name = "English",
+                    Enabled = true,
+                    Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl },
+                    SeriesTitleLanguageOverride = TitleLanguage.English,
+                    EpisodeTitleLanguageOverride = TitleLanguage.English,
+                    EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { ReleaseSaved = true },
+                },
+                new NotificationTargetConfiguration
+                {
+                    Id = "jp-target",
+                    Name = "Japanese",
+                    Enabled = true,
+                    Discord = new DiscordTargetSettings { WebhookUrl = SecondWebhookUrl },
+                    SeriesTitleLanguageOverride = TitleLanguage.Romaji,
+                    EpisodeTitleLanguageOverride = TitleLanguage.Japanese,
+                    EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { ReleaseSaved = true },
+                },
+            ],
+        };
+
+        var imageManager = StubImageManager(new Dictionary<MetadataSource, string?>
+        {
+            [MetadataSource.TMDB] = "https://image.tmdb.org/t/p/original/{0}",
+        });
+        var (_, releaseProxy, _, httpHandler, _, _, service) =
+            CreateHarness(() => config, imageManager: imageManager, timeProvider: timeProvider);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var episodeBackdrop = StubWith<IImage>(new Dictionary<string, object?>
+            {
+                [nameof(IImage.Source)] = MetadataSource.TMDB,
+                [nameof(IImage.ResourceID)] = "ep-still.jpg",
+                [nameof(IImage.IsAvailable)] = false,
+            });
+            var series = CreateMultiLanguageSeries(20, "Default Show");
+            var ep = CreateMultiLanguageEpisode(201, 7, "Default Ep 7", "第7話", "Like a Fairy Tale", episodeBackdrop, "A northern city stands quiet.");
+
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = CreateMatchedVideo(series, ep, 2001, "frieren-07.mkv"),
+                ReleaseInfo = ManualRelease(),
+            });
+
+            timeProvider.Advance(TimeSpan.FromSeconds(10));
+            await httpHandler.WaitForRequestCountAsync(2);
+
+            Assert.Contains(httpHandler.Deliveries, d =>
+                d.RequestUrl == ValidWebhookUrl
+                && d.Title == "Frieren: Beyond Journey's End - Episode 7 - Like a Fairy Tale"
+                && d.ImageUrl == "https://image.tmdb.org/t/p/original/ep-still.jpg"
+                && d.Fields!.Values.Any(v => v.Contains("A northern city stands quiet.", StringComparison.Ordinal)));
+            Assert.Contains(httpHandler.Deliveries, d =>
+                d.RequestUrl == SecondWebhookUrl
+                && d.Title == "Sousou no Frieren - Episode 7 - 第7話"
+                && d.ImageUrl == "https://image.tmdb.org/t/p/original/ep-still.jpg");
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task MidBatchTargetDisablement_DropsCleanlyWithoutError()
+    {
+        var timeProvider = new FakeTimeProvider();
+        var config = new ShokoDenDenConfiguration
+        {
+            Batching = new ShokoDenDenConfiguration.BatchingConfiguration
+            {
+                Enabled = true,
+                WindowSeconds = 10,
+                MaxWaitSeconds = 60,
+                MinimumBatchSize = 2,
+            },
+            Targets =
+            [
+                new NotificationTargetConfiguration
+                {
+                    Id = "only-target",
+                    Name = "Only Target",
+                    Enabled = true,
+                    Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl },
+                    EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration { ReleaseSaved = true, VideoFileHashed = true },
+                },
+            ],
+        };
+
+        var (videoProxy, releaseProxy, _, httpHandler, logger, _, service) =
+            CreateHarness(() => config, timeProvider: timeProvider);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var series = CreateMultiLanguageSeries(30, "Show");
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = CreateMatchedVideo(series, CreateMultiLanguageEpisode(301, 1, "Ep 1", "Ep 1 JP", "Ep 1 EN"), 3001, "a.mkv"),
+                ReleaseInfo = ManualRelease(),
+            });
+            videoProxy.Raise(nameof(IVideoService.VideoFileHashed), CreateHashedArgs(
+                Stub<IManagedFolder>(), Stub<IVideoFile>(), Stub<IVideo>(), skipEvents: false, isNewFile: true));
+
+            // Disable target mid-batch.
+            config.Targets[0].Enabled = false;
+            timeProvider.Advance(TimeSpan.FromSeconds(10));
+            await Task.Delay(100);
+
+            Assert.Empty(httpHandler.Deliveries);
+            Assert.DoesNotContain(logger.Entries, e => e.Level >= LogLevel.Error);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    private static IShokoSeries CreateMultiLanguageSeries(int localId, string defaultTitle)
+    {
+        var seriesBackdrop = StubWith<IImage>(new Dictionary<string, object?>
+        {
+            [nameof(IImage.Source)] = MetadataSource.TMDB,
+            [nameof(IImage.ResourceID)] = "series-backdrop.jpg",
+            [nameof(IImage.IsAvailable)] = false,
+        });
+        return StubWith<IShokoSeries>(new Dictionary<string, object?>
+        {
+            [nameof(IShokoSeries.LocalID)] = localId,
+            [nameof(IShokoSeries.Type)] = AnimeType.TV,
+            [nameof(IShokoSeries.Title)] = defaultTitle,
+            [nameof(IShokoSeries.AirDate)] = new PartialDateOnly(2023, 9, 29),
+            [nameof(IShokoSeries.BackdropImage)] = seriesBackdrop,
+            [nameof(IShokoSeries.Titles)] = new[]
+            {
+                CreateTitle(TitleLanguage.English, TitleType.Official, "Frieren: Beyond Journey's End"),
+                CreateTitle(TitleLanguage.Romaji, TitleType.Main, "Sousou no Frieren"),
+            },
+        });
+    }
+
+    private static IShokoEpisode CreateMultiLanguageEpisode(
+        int localId,
+        int episodeNumber,
+        string defaultTitle,
+        string japaneseTitle,
+        string englishTitle,
+        IImage? backdrop = null,
+        string? description = null) =>
+        StubWith<IShokoEpisode>(new Dictionary<string, object?>
+        {
+            [nameof(IShokoEpisode.LocalID)] = localId,
+            [nameof(IShokoEpisode.Type)] = EpisodeType.Episode,
+            [nameof(IShokoEpisode.EpisodeNumber)] = episodeNumber,
+            [nameof(IShokoEpisode.Title)] = defaultTitle,
+            [nameof(IShokoEpisode.PreferredOverview)] = string.IsNullOrWhiteSpace(description)
+                ? null
+                : StubWith<IText>(new Dictionary<string, object?> { [nameof(IText.Value)] = description }),
+            [nameof(IShokoEpisode.AirDate)] = new DateOnly(2023, 10, 20),
+            [nameof(IShokoEpisode.BackdropImage)] = backdrop,
+            [nameof(IShokoEpisode.Titles)] = new[]
+            {
+                CreateTitle(TitleLanguage.English, TitleType.Official, englishTitle),
+                CreateTitle(TitleLanguage.Japanese, TitleType.Official, japaneseTitle),
+            },
+        });
+
+    private static IVideo CreateMatchedVideo(IShokoSeries series, IShokoEpisode episode, int videoId, string fileName) =>
+        StubWith<IVideo>(new Dictionary<string, object?>
+        {
+            [nameof(IVideo.LocalID)] = videoId,
+            [nameof(IVideo.EarliestKnownName)] = fileName,
+            [nameof(IVideo.Series)] = new[] { series },
+            [nameof(IVideo.Episodes)] = new[] { episode },
+        });
+
+    private static ITitle CreateTitle(TitleLanguage language, TitleType type, string value) =>
+        StubWith<ITitle>(new Dictionary<string, object?>
+        {
+            [nameof(ITitle.Language)] = language,
+            [nameof(ITitle.Type)] = type,
+            [nameof(ITitle.Value)] = value,
+            [nameof(ITitle.IsSynthesized)] = false,
+            [nameof(ITitle.IsEnabled)] = true,
+        });
+
+    private class CallbackPropertyProxy : DispatchProxy
+    {
+        public Func<string, object?>? OnRead { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod is not null && targetMethod.Name.StartsWith("get_", StringComparison.Ordinal))
+            {
+                var propertyName = targetMethod.Name["get_".Length..];
+                var value = OnRead?.Invoke(propertyName);
+                if (value is not null)
+                    return value;
+            }
+
+            if (targetMethod?.ReturnType.IsGenericType == true
+                && targetMethod.ReturnType.GetGenericTypeDefinition() == typeof(IReadOnlyList<>))
+            {
+                return Array.CreateInstance(targetMethod.ReturnType.GetGenericArguments()[0], 0);
+            }
+
+            return targetMethod?.ReturnType.IsValueType == true
+                ? Activator.CreateInstance(targetMethod.ReturnType)
+                : null;
+        }
+    }
+
     private static ShokoDenDenConfiguration AllEventsEnabledConfig() => new()
     {
         Targets =
         [
             new NotificationTargetConfiguration
             {
+                Id = "default-discord",
                 Name = "Default Discord",
                 Discord = new DiscordTargetSettings { WebhookUrl = ValidWebhookUrl },
                 EnabledEvents = new ShokoDenDenConfiguration.EnabledEventsConfiguration
@@ -1883,6 +2322,10 @@ public class EventSubscriberServiceTests : IDisposable
             new HttpClient(httpHandler),
             configProvider,
             new CapturingLogger<DiscordWebhookClient>());
+        var discordProvider = new DiscordNotificationProvider(webhookClient, imageManager);
+        _lastDispatcherLogger = new CapturingLogger<NotificationDispatcher>();
+        var dispatcher = new NotificationDispatcher([discordProvider], _lastDispatcherLogger);
+        _dispatchers.Add(dispatcher);
 
         var logger = new CapturingLogger<EventSubscriberService>();
         var service = new EventSubscriberService(
@@ -1892,7 +2335,7 @@ public class EventSubscriberServiceTests : IDisposable
             configProvider,
             templateProvider,
             tokenMapBuilder,
-            webhookClient,
+            dispatcher,
             logger,
             imageManager,
             timeProvider);
@@ -2012,7 +2455,9 @@ public class EventSubscriberServiceTests : IDisposable
         string? ImageUrl,
         IReadOnlyList<string> AttachmentFileNames,
         string? FilesFieldValue,
-        string? TotalSizeFieldValue = null);
+        string? TotalSizeFieldValue = null,
+        string? RequestUrl = null,
+        IReadOnlyDictionary<string, string>? Fields = null);
 
     private sealed class RecordingHttpMessageHandler : HttpMessageHandler
     {
@@ -2101,15 +2546,20 @@ public class EventSubscriberServiceTests : IDisposable
 
                     string? filesFieldValue = null;
                     string? totalSizeFieldValue = null;
+                    var fieldsMap = new Dictionary<string, string>(StringComparer.Ordinal);
                     if (embed.TryGetProperty("fields", out var fieldsProp))
                     {
                         foreach (var field in fieldsProp.EnumerateArray())
                         {
                             var fieldName = field.GetProperty("name").GetString();
+                            var fieldValue = field.GetProperty("value").GetString() ?? "";
+                            if (fieldName is not null)
+                                fieldsMap[fieldName] = fieldValue;
+
                             if (fieldName == "Files")
-                                filesFieldValue = field.GetProperty("value").GetString();
+                                filesFieldValue = fieldValue;
                             else if (fieldName == "Total Size")
-                                totalSizeFieldValue = field.GetProperty("value").GetString();
+                                totalSizeFieldValue = fieldValue;
                         }
                     }
 
@@ -2122,7 +2572,9 @@ public class EventSubscriberServiceTests : IDisposable
                         imageUrl,
                         attachmentFileNames,
                         filesFieldValue,
-                        totalSizeFieldValue));
+                        totalSizeFieldValue,
+                        request.RequestUri?.AbsoluteUri,
+                        fieldsMap));
                     _deliveredSignal.Release();
                 }
             }

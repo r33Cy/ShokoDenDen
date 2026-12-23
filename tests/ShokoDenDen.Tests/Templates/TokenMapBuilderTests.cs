@@ -903,16 +903,14 @@ public class TokenMapBuilderTests
             ["link.anidb"] = "[AniDB](https://anidb.net/anime/17617)",
             ["links"] = "[AniDB](https://anidb.net/anime/17617)",
         };
-        var dummyEnvelope = new NotificationEnvelope(new DiscordWebhookPayload());
-
         // Out-of-order arrivals with duplicate episode, special, multiple groups/qualities.
         var items = new List<EpisodeBatchItem>
         {
-            new(42, [(EpisodeType.Episode, 3)], 1_073_741_824L, "SubsPlease", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope),
-            new(42, [(EpisodeType.Special, 1)], 536_870_912L, "Erai-raws", "WEB-1080p", seriesTokens, null, null, dummyEnvelope),
-            new(42, [(EpisodeType.Episode, 1), (EpisodeType.Episode, 2)], 2_147_483_648L, "SubsPlease", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope),
-            new(42, [(EpisodeType.Episode, 5), (EpisodeType.Episode, 7)], 1_073_741_824L, "judas", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope),
-            new(42, [(EpisodeType.Episode, 4)], 536_870_912L, null, "WEB-1080p", seriesTokens, null, null, dummyEnvelope),
+            new(42, [(EpisodeType.Episode, 3)], 1_073_741_824L, "SubsPlease", "BluRay-1080p", "Frieren: Beyond Journey's End", [], null, [], seriesTokens, null, null, null),
+            new(42, [(EpisodeType.Special, 1)], 536_870_912L, "Erai-raws", "WEB-1080p", "Frieren: Beyond Journey's End", [], null, [], seriesTokens, null, null, null),
+            new(42, [(EpisodeType.Episode, 1), (EpisodeType.Episode, 2)], 2_147_483_648L, "SubsPlease", "BluRay-1080p", "Frieren: Beyond Journey's End", [], null, [], seriesTokens, null, null, null),
+            new(42, [(EpisodeType.Episode, 5), (EpisodeType.Episode, 7)], 1_073_741_824L, "judas", "BluRay-1080p", "Frieren: Beyond Journey's End", [], null, [], seriesTokens, null, null, null),
+            new(42, [(EpisodeType.Episode, 4)], 536_870_912L, null, "WEB-1080p", "Frieren: Beyond Journey's End", [], null, [], seriesTokens, null, null, null),
         };
 
         var tokens = builder.BuildForEpisodesBatched(items, "https://shoko.example.com");
@@ -933,7 +931,6 @@ public class TokenMapBuilderTests
     public void BuildForEpisodesBatched_CapsLongGroupsAndQualitiesGracefully()
     {
         var builder = new TokenMapBuilder();
-        var dummyEnvelope = new NotificationEnvelope(new DiscordWebhookPayload());
         var items = Enumerable.Range(1, 20)
             .Select(i => new EpisodeBatchItem(
                 7,
@@ -941,10 +938,14 @@ public class TokenMapBuilderTests
                 100_000,
                 $"VeryLongReleaseGroupNameNumber{i:D2}",
                 $"VeryLongQualityDescriptorNumber{i:D2}",
+                "Long Groups Show",
+                [],
+                null,
+                [],
                 new Dictionary<string, string?> { ["series.title"] = "Long Groups Show" },
                 null,
                 null,
-                dummyEnvelope))
+                null))
             .ToList();
 
         var tokens = builder.BuildForEpisodesBatched(items);
@@ -963,17 +964,16 @@ public class TokenMapBuilderTests
     public void BuildForEpisodesBatched_WhenDuplicateVideoIdsPresent_DoesNotDoubleCountTotalSize()
     {
         var builder = new TokenMapBuilder();
-        var dummyEnvelope = new NotificationEnvelope(new DiscordWebhookPayload());
         var seriesTokens = new Dictionary<string, string?> { ["series.title"] = "Nichijou" };
 
         var items = new List<EpisodeBatchItem>
         {
-            new(1, [(EpisodeType.Episode, 1)], 500_000_000L, "DB", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope, VideoId: 42),
-            new(1, [(EpisodeType.Episode, 1)], 500_000_000L, "DB", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope, VideoId: 42),
-            new(1, [(EpisodeType.Episode, 2)], 300_000_000L, "DB", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope, VideoId: 43),
+            new(1, [(EpisodeType.Episode, 1)], 500_000_000L, "DB", "BluRay-1080p", "Nichijou", [], null, [], seriesTokens, null, null, null, VideoId: 42),
+            new(1, [(EpisodeType.Episode, 1)], 500_000_000L, "DB", "BluRay-1080p", "Nichijou", [], null, [], seriesTokens, null, null, null, VideoId: 42),
+            new(1, [(EpisodeType.Episode, 2)], 300_000_000L, "DB", "BluRay-1080p", "Nichijou", [], null, [], seriesTokens, null, null, null, VideoId: 43),
             // Items without a VideoId (VideoId == 0) are not collapsed.
-            new(1, [(EpisodeType.Episode, 3)], 100_000_000L, "DB", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope, VideoId: 0),
-            new(1, [(EpisodeType.Episode, 4)], 100_000_000L, "DB", "BluRay-1080p", seriesTokens, null, null, dummyEnvelope, VideoId: 0),
+            new(1, [(EpisodeType.Episode, 3)], 100_000_000L, "DB", "BluRay-1080p", "Nichijou", [], null, [], seriesTokens, null, null, null, VideoId: 0),
+            new(1, [(EpisodeType.Episode, 4)], 100_000_000L, "DB", "BluRay-1080p", "Nichijou", [], null, [], seriesTokens, null, null, null, VideoId: 0),
         };
 
         var tokens = builder.BuildForEpisodesBatched(items);

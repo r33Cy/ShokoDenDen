@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Logging;
 using ShokoDenDen.Configuration;
-using ShokoDenDen.Discord;
 using ShokoDenDen.Templates;
 
 namespace ShokoDenDen.Services;
@@ -18,8 +17,8 @@ public sealed class NotificationBatcher<TItem> : IDisposable
 
     private readonly object _sync = new();
     private readonly Dictionary<string, Batch> _batches = new(StringComparer.Ordinal);
-    private readonly Action<NotificationEnvelope> _emit;
-    private readonly Func<IReadOnlyList<TItem>, NotificationEnvelope> _formatBatch;
+    private readonly Action<TItem> _onSingle;
+    private readonly Action<IReadOnlyList<TItem>> _onBatch;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger? _logger;
     private int _inFlightEmits;
@@ -28,21 +27,21 @@ public sealed class NotificationBatcher<TItem> : IDisposable
     /// <summary>
     /// Initialises a new instance of the <see cref="NotificationBatcher{TItem}"/> class.
     /// </summary>
-    /// <param name="emit">Callback invoked outside locks to emit each resulting <see cref="NotificationEnvelope"/>.</param>
-    /// <param name="formatBatch">Formatter invoked when a batch reaches <c>MinimumBatchSize</c>.</param>
+    /// <param name="onSingle">Callback invoked outside locks for each item when a batch flushes below <c>MinimumBatchSize</c>.</param>
+    /// <param name="onBatch">Callback invoked outside locks when a batch flushes at or above <c>MinimumBatchSize</c>.</param>
     /// <param name="timeProvider">Time provider for debounce and max-wait timers (defaults to <see cref="TimeProvider.System"/>).</param>
     /// <param name="logger">Optional logger.</param>
     public NotificationBatcher(
-        Action<NotificationEnvelope> emit,
-        Func<IReadOnlyList<TItem>, NotificationEnvelope> formatBatch,
+        Action<TItem> onSingle,
+        Action<IReadOnlyList<TItem>> onBatch,
         TimeProvider? timeProvider = null,
         ILogger? logger = null)
     {
-        ArgumentNullException.ThrowIfNull(emit);
-        ArgumentNullException.ThrowIfNull(formatBatch);
+        ArgumentNullException.ThrowIfNull(onSingle);
+        ArgumentNullException.ThrowIfNull(onBatch);
 
-        _emit = emit;
-        _formatBatch = formatBatch;
+        _onSingle = onSingle;
+        _onBatch = onBatch;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger;
     }
@@ -201,12 +200,11 @@ public sealed class NotificationBatcher<TItem> : IDisposable
             if (batch.Items.Count < batch.MinimumBatchSize)
             {
                 foreach (var item in batch.Items)
-                    _emit(item.SingleEnvelope);
+                    _onSingle(item);
                 return;
             }
 
-            var envelope = _formatBatch(batch.Items);
-            _emit(envelope);
+            _onBatch(batch.Items);
         }
         catch (Exception ex)
         {

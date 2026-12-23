@@ -838,10 +838,10 @@ public class DiscordEmbedFormatterTests
     {
         var items = new[]
         {
-            new FileEventBatchItem("VideoFileHashed", "b.mkv", 1_048_576L, SingleEnvelopeStub),
-            new FileEventBatchItem("VideoFileHashed", "  ", 0L, SingleEnvelopeStub),
-            new FileEventBatchItem("VideoFileHashed", "C.mkv", 0L, SingleEnvelopeStub),
-            new FileEventBatchItem("VideoFileHashed", "a.mkv", 1_048_576L, SingleEnvelopeStub),
+            new FileEventBatchItem("VideoFileHashed", "b.mkv", 1_048_576L, SingleNotificationStub),
+            new FileEventBatchItem("VideoFileHashed", "  ", 0L, SingleNotificationStub),
+            new FileEventBatchItem("VideoFileHashed", "C.mkv", 0L, SingleNotificationStub),
+            new FileEventBatchItem("VideoFileHashed", "a.mkv", 1_048_576L, SingleNotificationStub),
         };
 
         var embed = Assert.Single(DiscordEmbedFormatter.FormatVideoFilesBatched("VideoFileHashed", items).Payload.Embeds!);
@@ -991,7 +991,8 @@ public class DiscordEmbedFormatterTests
                 [nameof(IVideo.Files)] = new[] { removed, remaining },
             }));
 
-    private static NotificationEnvelope SingleEnvelopeStub { get; } = new(new DiscordWebhookPayload());
+    private static ShokoDenDen.Notifications.RenderedNotification SingleNotificationStub { get; } =
+        new() { EventType = "VideoFileHashed", Title = "Stub" };
 
     private static List<FileEventBatchItem> CreateFileItems(string eventName, int count, int nameLength = 8) =>
         Enumerable.Range(1, count)
@@ -999,7 +1000,7 @@ public class DiscordEmbedFormatterTests
                 eventName,
                 $"{i:D3}".PadRight(nameLength, 'x') + ".mkv",
                 0L,
-                SingleEnvelopeStub))
+                SingleNotificationStub))
             .ToList();
 
     private static void AssertField(DiscordEmbed embed, string name, string expectedValue, bool? expectedInline = null)
