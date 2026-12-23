@@ -33,6 +33,20 @@ public sealed partial class TokenMapBuilder
     private static readonly WebUILinkType[] SeriesAddedLinkOrder = [WebUILinkType.Series, WebUILinkType.Home];
     private static readonly WebUILinkType[] MappingFailedLinkOrder = [WebUILinkType.Video, WebUILinkType.Home];
 
+    private static readonly TitleCandidate[] SampleSeriesTitles =
+    [
+        new("Sousou no Frieren", TitleLanguage.Romaji, TitleType.Main, IsSynthesized: false),
+        new("Frieren: Beyond Journey's End", TitleLanguage.English, TitleType.Official, IsSynthesized: false),
+        new("葬送のフリーレン", TitleLanguage.Japanese, TitleType.Official, IsSynthesized: false),
+    ];
+
+    private static readonly TitleCandidate[] SampleEpisodeTitles =
+    [
+        new("Like a Fairy Tale", TitleLanguage.English, TitleType.Main, IsSynthesized: false),
+        new("Otogibanashi no You na Mono", TitleLanguage.Romaji, TitleType.Official, IsSynthesized: false),
+        new("おとぎ話のようなもの", TitleLanguage.Japanese, TitleType.Official, IsSynthesized: false),
+    ];
+
     private static readonly HashSet<string> UnknownLanguageCodes = new(StringComparer.OrdinalIgnoreCase)
     {
         "none",
@@ -112,25 +126,17 @@ public sealed partial class TokenMapBuilder
 
         if (isMovie)
         {
-            var movieHeading = FormatMovieHeading(seriesTitle, seriesYear);
             var isMultiPartMovie = episodes.Count > 1 ||
                 (series is not null &&
                  (series.EpisodeCounts?.Episodes > 1 ||
                   series.Episodes?.Count(e => e?.Type == EpisodeType.Episode) > 1));
             var appendEpisodeCode = isMultiPartMovie || singleEpisode?.Type is not null and not EpisodeType.Episode;
-            tokens["embed.title"] = appendEpisodeCode && movieHeading is not null && episodeCode is not null
-                ? $"{movieHeading} - {episodeCode}"
-                : movieHeading ?? fileName ?? "Unknown";
+            tokens["embed.title"] = FormatMovieMatchedTitle(seriesTitle, seriesYear, episodeCode, appendEpisodeCode, fileName);
             tokens["embed.status"] = "Movie Matched";
         }
         else
         {
-            var titleParts = new[] { seriesTitle, episodeCode, episodeTitle }
-                .Where(p => !string.IsNullOrWhiteSpace(p))
-                .ToArray();
-            tokens["embed.title"] = titleParts.Length > 0
-                ? string.Join(" - ", titleParts)
-                : fileName ?? "Unknown";
+            tokens["embed.title"] = FormatEpisodeMatchedTitle(seriesTitle, episodeCode, episodeTitle, fileName);
             tokens["embed.status"] = "Episode Matched";
         }
 
@@ -287,11 +293,110 @@ public sealed partial class TokenMapBuilder
     }
 
     /// <summary>
-    /// Creates a realistic sample anime token map used for one-click <c>TestWebhook</c> template previews.
+    /// Returns a token map with independent series and episode title language overrides applied without
+    /// mutating <paramref name="baseTokens"/>, recomputing <c>embed.title</c> when either title changes.
+    /// </summary>
+    /// <param name="baseTokens">Base token dictionary derived from Shoko Server's default preferences.</param>
+    /// <param name="seriesTitles">Snapshotted series title candidates.</param>
+    /// <param name="episodeTitles">Snapshotted episode title candidates.</param>
+    /// <param name="seriesLanguageOverride">Optional series title language override (<c>null</c> keeps default).</param>
+    /// <param name="episodeLanguageOverride">Optional episode title language override (<c>null</c> keeps default).</param>
+    /// <returns>
+    /// <paramref name="baseTokens"/> unchanged when no override applies or neither resolved title differs;
+    /// otherwise a cloned dictionary with updated title tokens and recomputed <c>embed.title</c>.
+    /// </returns>
+    public static IReadOnlyDictionary<string, string?> ApplyTitleLanguageOverrides(
+        IReadOnlyDictionary<string, string?> baseTokens,
+        IReadOnlyList<TitleCandidate>? seriesTitles,
+        IReadOnlyList<TitleCandidate>? episodeTitles,
+        TitleLanguage? seriesLanguageOverride,
+        TitleLanguage? episodeLanguageOverride)
+    {
+        ArgumentNullException.ThrowIfNull(baseTokens);
+
+        if (seriesLanguageOverride is null && episodeLanguageOverride is null)
+            return baseTokens;
+
+        var baseSeriesTitle = baseTokens.GetValueOrDefault("series.title");
+        var baseEpisodeTitle = baseTokens.GetValueOrDefault("episode.title");
+        var hasEpisodeTitle = baseTokens.ContainsKey("episode.title");
+
+        var resolvedSeriesTitle = seriesLanguageOverride is not null
+            ? NonEmptyOrNull(TitleResolver.ResolveTitle(baseSeriesTitle, seriesTitles, seriesLanguageOverride))
+            : NonEmptyOrNull(baseSeriesTitle);
+
+        var resolvedEpisodeTitle = episodeLanguageOverride is not null && hasEpisodeTitle
+            ? NonEmptyOrNull(TitleResolver.ResolveTitle(baseEpisodeTitle, episodeTitles, episodeLanguageOverride))
+            : NonEmptyOrNull(baseEpisodeTitle);
+
+        if (string.Equals(resolvedSeriesTitle, baseSeriesTitle, StringComparison.Ordinal)
+            && string.Equals(resolvedEpisodeTitle, baseEpisodeTitle, StringComparison.Ordinal))
+        {
+            return baseTokens;
+        }
+
+        var updated = new Dictionary<string, string?>(baseTokens, StringComparer.Ordinal);
+        if (resolvedSeriesTitle is not null)
+            updated["series.title"] = resolvedSeriesTitle;
+
+        if (hasEpisodeTitle && resolvedEpisodeTitle is not null)
+            updated["episode.title"] = resolvedEpisodeTitle;
+
+        var status = updated.GetValueOrDefault("embed.status");
+        var seriesYear = updated.GetValueOrDefault("series.year");
+        var episodeCode = updated.GetValueOrDefault("episode.code");
+        var fileName = updated.GetValueOrDefault("file.name");
+
+        if (string.Equals(status, "Episode Matched", StringComparison.Ordinal))
+        {
+            updated["embed.title"] = FormatEpisodeMatchedTitle(
+                resolvedSeriesTitle,
+                episodeCode,
+                hasEpisodeTitle ? resolvedEpisodeTitle : null,
+                fileName);
+        }
+        else if (string.Equals(status, "Movie Matched", StringComparison.Ordinal))
+        {
+            var baseMovieHeading = FormatMovieHeading(baseSeriesTitle, seriesYear);
+            var appendEpisodeCode = baseMovieHeading is not null
+                && !string.IsNullOrWhiteSpace(episodeCode)
+                && string.Equals(baseTokens.GetValueOrDefault("embed.title"), $"{baseMovieHeading} - {episodeCode}", StringComparison.Ordinal);
+            updated["embed.title"] = FormatMovieMatchedTitle(
+                resolvedSeriesTitle,
+                seriesYear,
+                episodeCode,
+                appendEpisodeCode,
+                fileName);
+        }
+        else if (updated.ContainsKey("batch.count"))
+        {
+            updated["embed.title"] = FormatMovieHeading(resolvedSeriesTitle, seriesYear) ?? "Unknown";
+        }
+        else if (string.Equals(status, "Series Added", StringComparison.Ordinal))
+        {
+            updated["embed.title"] = string.Equals(updated.GetValueOrDefault("series.type"), "Movie", StringComparison.Ordinal)
+                ? FormatMovieHeading(resolvedSeriesTitle, seriesYear) ?? "Unknown"
+                : resolvedSeriesTitle ?? "Unknown";
+        }
+        else if (string.Equals(status, "Series Removed", StringComparison.Ordinal))
+        {
+            updated["embed.title"] = resolvedSeriesTitle ?? "Unknown";
+        }
+
+        return updated;
+    }
+
+    /// <summary>
+    /// Creates a realistic sample anime token map used for one-click test notifications and template previews.
     /// </summary>
     /// <param name="shokoWebUiBaseUrl">Optional validated Shoko Web UI base URL.</param>
+    /// <param name="seriesTitleLanguageOverride">Optional series title language override (<c>null</c> keeps default).</param>
+    /// <param name="episodeTitleLanguageOverride">Optional episode title language override (<c>null</c> keeps default).</param>
     /// <returns>Dictionary containing sample values for all smart and atomic tokens.</returns>
-    public static IReadOnlyDictionary<string, string?> CreateSampleTokenMap(string? shokoWebUiBaseUrl = null)
+    public static IReadOnlyDictionary<string, string?> CreateSampleTokenMap(
+        string? shokoWebUiBaseUrl = null,
+        TitleLanguage? seriesTitleLanguageOverride = null,
+        TitleLanguage? episodeTitleLanguageOverride = null)
     {
         var tokens = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
@@ -339,18 +444,32 @@ public sealed partial class TokenMapBuilder
         if (TryParseBaseUri(shokoWebUiBaseUrl, out var baseUri))
             tokens["embed.url"] = CombineUri(baseUri, "/webui", "/collection/series/1");
 
-        return tokens;
+        return ApplyTitleLanguageOverrides(
+            tokens,
+            SampleSeriesTitles,
+            SampleEpisodeTitles,
+            seriesTitleLanguageOverride,
+            episodeTitleLanguageOverride);
     }
 
     /// <summary>
-    /// Creates realistic per-card sample token maps used by the Settings UI live preview.
+    /// Creates realistic per-card sample token maps used by the Settings UI live preview and target tests.
     /// </summary>
     /// <param name="shokoWebUiBaseUrl">Optional validated Shoko Web UI base URL.</param>
+    /// <param name="seriesTitleLanguageOverride">Optional series title language override (<c>null</c> keeps default).</param>
+    /// <param name="episodeTitleLanguageOverride">Optional episode title language override (<c>null</c> keeps default).</param>
     /// <returns>Sample token maps keyed by <see cref="NotificationTemplateSet"/> card property name.</returns>
-    public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>> CreateSampleTokenMaps(string? shokoWebUiBaseUrl = null)
+    public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>> CreateSampleTokenMaps(
+        string? shokoWebUiBaseUrl = null,
+        TitleLanguage? seriesTitleLanguageOverride = null,
+        TitleLanguage? episodeTitleLanguageOverride = null)
     {
-        var episode = CreateSampleTokenMap(shokoWebUiBaseUrl);
-        const string seriesHeading = "Frieren: Beyond Journey's End (2023)";
+        var episode = CreateSampleTokenMap(
+            shokoWebUiBaseUrl,
+            seriesTitleLanguageOverride,
+            episodeTitleLanguageOverride);
+        var seriesTitle = episode.GetValueOrDefault("series.title") ?? "Unknown";
+        var seriesHeading = FormatMovieHeading(episode.GetValueOrDefault("series.title"), episode.GetValueOrDefault("series.year")) ?? "Unknown";
 
         return new Dictionary<string, IReadOnlyDictionary<string, string?>>(StringComparer.Ordinal)
         {
@@ -374,7 +493,7 @@ public sealed partial class TokenMapBuilder
             [nameof(NotificationTemplateSet.SeriesAdded)] = DeriveSampleTokenMap(
                 episode,
                 ["series.", "link", "embed.url"],
-                ("embed.title", "Frieren: Beyond Journey's End"),
+                ("embed.title", seriesTitle),
                 ("embed.status", "Series Added")),
             [nameof(NotificationTemplateSet.ManualInteractionNeeded)] = DeriveSampleTokenMap(
                 episode,
@@ -801,6 +920,33 @@ public sealed partial class TokenMapBuilder
         return pathParts.Count == 0
             ? $"{authority}/"
             : $"{authority}/{string.Join('/', pathParts)}";
+    }
+
+    private static string FormatEpisodeMatchedTitle(
+        string? seriesTitle,
+        string? episodeCode,
+        string? episodeTitle,
+        string? fileName)
+    {
+        var titleParts = new[] { seriesTitle, episodeCode, episodeTitle }
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .ToArray();
+        return titleParts.Length > 0
+            ? string.Join(" - ", titleParts)
+            : fileName ?? "Unknown";
+    }
+
+    private static string FormatMovieMatchedTitle(
+        string? seriesTitle,
+        string? seriesYear,
+        string? episodeCode,
+        bool appendEpisodeCode,
+        string? fileName)
+    {
+        var movieHeading = FormatMovieHeading(seriesTitle, seriesYear);
+        return appendEpisodeCode && movieHeading is not null && episodeCode is not null
+            ? $"{movieHeading} - {episodeCode}"
+            : movieHeading ?? fileName ?? "Unknown";
     }
 
     private static string? FormatMovieHeading(string? title, string? year) =>

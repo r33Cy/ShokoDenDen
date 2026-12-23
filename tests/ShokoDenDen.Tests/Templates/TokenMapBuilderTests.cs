@@ -996,6 +996,219 @@ public class TokenMapBuilderTests
         Assert.False(char.IsHighSurrogate(formatted[^4]));
     }
 
+    [Fact]
+    public void ApplyTitleLanguageOverrides_EpisodeMatched_AppliesIndependentOverridesWithoutMutatingBase()
+    {
+        var baseTokens = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["embed.title"] = "Frieren: Beyond Journey's End - Episode 7 - Like a Fairy Tale",
+            ["embed.status"] = "Episode Matched",
+            ["series.title"] = "Frieren: Beyond Journey's End",
+            ["series.overview"] = "English server overview.",
+            ["episode.code"] = "Episode 7",
+            ["episode.title"] = "Like a Fairy Tale",
+            ["episode.overview"] = "English episode overview.",
+            ["file.name"] = "frieren-07.mkv",
+        };
+        var seriesTitles = new[]
+        {
+            new TitleCandidate("Sousou no Frieren", TitleLanguage.Romaji, TitleType.Main, IsSynthesized: false),
+            new TitleCandidate("葬送のフリーレン", TitleLanguage.Japanese, TitleType.Official, IsSynthesized: false),
+        };
+        var episodeTitles = new[]
+        {
+            new TitleCandidate("Like a Fairy Tale", TitleLanguage.English, TitleType.Main, IsSynthesized: false),
+            new TitleCandidate("Otogibanashi no You na Mono", TitleLanguage.Romaji, TitleType.Official, IsSynthesized: false),
+            new TitleCandidate("おとぎ話のようなもの", TitleLanguage.Japanese, TitleType.Official, IsSynthesized: false),
+        };
+
+        var romajiSeriesEnglishEpisode = TokenMapBuilder.ApplyTitleLanguageOverrides(
+            baseTokens,
+            seriesTitles,
+            episodeTitles,
+            TitleLanguage.Romaji,
+            TitleLanguage.English);
+        var japaneseSeriesRomajiEpisode = TokenMapBuilder.ApplyTitleLanguageOverrides(
+            baseTokens,
+            seriesTitles,
+            episodeTitles,
+            TitleLanguage.Japanese,
+            TitleLanguage.Romaji);
+
+        Assert.Equal("Frieren: Beyond Journey's End", baseTokens["series.title"]);
+        Assert.Equal("Like a Fairy Tale", baseTokens["episode.title"]);
+        Assert.Equal("Frieren: Beyond Journey's End - Episode 7 - Like a Fairy Tale", baseTokens["embed.title"]);
+
+        Assert.Equal("Sousou no Frieren", romajiSeriesEnglishEpisode["series.title"]);
+        Assert.Equal("Like a Fairy Tale", romajiSeriesEnglishEpisode["episode.title"]);
+        Assert.Equal("Sousou no Frieren - Episode 7 - Like a Fairy Tale", romajiSeriesEnglishEpisode["embed.title"]);
+        Assert.Equal("English server overview.", romajiSeriesEnglishEpisode["series.overview"]);
+        Assert.Equal("English episode overview.", romajiSeriesEnglishEpisode["episode.overview"]);
+
+        Assert.Equal("葬送のフリーレン", japaneseSeriesRomajiEpisode["series.title"]);
+        Assert.Equal("Otogibanashi no You na Mono", japaneseSeriesRomajiEpisode["episode.title"]);
+        Assert.Equal("葬送のフリーレン - Episode 7 - Otogibanashi no You na Mono", japaneseSeriesRomajiEpisode["embed.title"]);
+    }
+
+    [Fact]
+    public void ApplyTitleLanguageOverrides_MultiEpisode_KeepsEpisodeTitleOmitted()
+    {
+        var baseTokens = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["embed.title"] = "Frieren - Episodes 1–2",
+            ["embed.status"] = "Episode Matched",
+            ["series.title"] = "Frieren",
+            ["episode.code"] = "Episodes 1–2",
+            ["file.name"] = "frieren-01-02.mkv",
+        };
+        var seriesTitles = new[]
+        {
+            new TitleCandidate("Sousou no Frieren", TitleLanguage.Romaji, TitleType.Main, IsSynthesized: false),
+        };
+        var episodeTitles = new[]
+        {
+            new TitleCandidate("Should Not Appear", TitleLanguage.Japanese, TitleType.Official, IsSynthesized: false),
+        };
+
+        var updated = TokenMapBuilder.ApplyTitleLanguageOverrides(
+            baseTokens,
+            seriesTitles,
+            episodeTitles,
+            TitleLanguage.Romaji,
+            TitleLanguage.Japanese);
+
+        Assert.Equal("Sousou no Frieren", updated["series.title"]);
+        Assert.False(updated.ContainsKey("episode.title"));
+        Assert.Equal("Sousou no Frieren - Episodes 1–2", updated["embed.title"]);
+    }
+
+    [Fact]
+    public void ApplyTitleLanguageOverrides_MovieMatched_PreservesEpisodeCodeOnlyWhenPresentInBase()
+    {
+        var seriesTitles = new[]
+        {
+            new TitleCandidate("Sen to Chihiro no Kamikakushi", TitleLanguage.Romaji, TitleType.Main, IsSynthesized: false),
+        };
+
+        var singleMovie = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["embed.title"] = "Spirited Away (2001)",
+            ["embed.status"] = "Movie Matched",
+            ["series.title"] = "Spirited Away",
+            ["series.year"] = "2001",
+            ["episode.code"] = "Episode 1",
+            ["file.name"] = "movie.mkv",
+        };
+        var multiPartMovie = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["embed.title"] = "Spirited Away (2001) - Special 1",
+            ["embed.status"] = "Movie Matched",
+            ["series.title"] = "Spirited Away",
+            ["series.year"] = "2001",
+            ["episode.code"] = "Special 1",
+            ["file.name"] = "special.mkv",
+        };
+
+        var updatedSingle = TokenMapBuilder.ApplyTitleLanguageOverrides(
+            singleMovie, seriesTitles, null, TitleLanguage.Romaji, null);
+        var updatedSpecial = TokenMapBuilder.ApplyTitleLanguageOverrides(
+            multiPartMovie, seriesTitles, null, TitleLanguage.Romaji, null);
+
+        Assert.Equal("Sen to Chihiro no Kamikakushi (2001)", updatedSingle["embed.title"]);
+        Assert.Equal("Sen to Chihiro no Kamikakushi (2001) - Special 1", updatedSpecial["embed.title"]);
+    }
+
+    [Fact]
+    public void ApplyTitleLanguageOverrides_BatchedSeriesAddedAndSeriesRemoved_RecomputesEmbedTitles()
+    {
+        var seriesTitles = new[]
+        {
+            new TitleCandidate("Sousou no Frieren", TitleLanguage.Romaji, TitleType.Main, IsSynthesized: false),
+        };
+
+        var batchedWithYear = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["embed.title"] = "Frieren (2023)",
+            ["embed.status"] = "12 Episodes Matched",
+            ["batch.count"] = "12",
+            ["series.title"] = "Frieren",
+            ["series.year"] = "2023",
+        };
+        var batchedNoYear = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["embed.title"] = "Frieren",
+            ["embed.status"] = "12 Episodes Matched",
+            ["batch.count"] = "12",
+            ["series.title"] = "Frieren",
+        };
+        var seriesAddedTv = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["embed.title"] = "Frieren",
+            ["embed.status"] = "Series Added",
+            ["series.title"] = "Frieren",
+            ["series.type"] = "TV",
+            ["series.year"] = "2023",
+        };
+        var seriesAddedMovie = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["embed.title"] = "Frieren (2023)",
+            ["embed.status"] = "Series Added",
+            ["series.title"] = "Frieren",
+            ["series.type"] = "Movie",
+            ["series.year"] = "2023",
+        };
+        var seriesRemoved = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["embed.title"] = "Frieren",
+            ["embed.status"] = "Series Removed",
+            ["series.title"] = "Frieren",
+        };
+
+        Assert.Equal("Sousou no Frieren (2023)", TokenMapBuilder.ApplyTitleLanguageOverrides(batchedWithYear, seriesTitles, null, TitleLanguage.Romaji, null)["embed.title"]);
+        Assert.Equal("Sousou no Frieren", TokenMapBuilder.ApplyTitleLanguageOverrides(batchedNoYear, seriesTitles, null, TitleLanguage.Romaji, null)["embed.title"]);
+        Assert.Equal("Sousou no Frieren", TokenMapBuilder.ApplyTitleLanguageOverrides(seriesAddedTv, seriesTitles, null, TitleLanguage.Romaji, null)["embed.title"]);
+        Assert.Equal("Sousou no Frieren (2023)", TokenMapBuilder.ApplyTitleLanguageOverrides(seriesAddedMovie, seriesTitles, null, TitleLanguage.Romaji, null)["embed.title"]);
+        Assert.Equal("Sousou no Frieren", TokenMapBuilder.ApplyTitleLanguageOverrides(seriesRemoved, seriesTitles, null, TitleLanguage.Romaji, null)["embed.title"]);
+    }
+
+    [Fact]
+    public void ApplyTitleLanguageOverrides_NoOverridesOrMissingLanguage_ReturnsBaseMapUnchanged()
+    {
+        var baseTokens = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["embed.title"] = "Frieren - Episode 1 - End",
+            ["embed.status"] = "Episode Matched",
+            ["series.title"] = "Frieren",
+            ["episode.code"] = "Episode 1",
+            ["episode.title"] = "End",
+        };
+        var seriesTitles = new[]
+        {
+            new TitleCandidate("Sousou no Frieren", TitleLanguage.Romaji, TitleType.Main, IsSynthesized: false),
+        };
+
+        Assert.Same(baseTokens, TokenMapBuilder.ApplyTitleLanguageOverrides(baseTokens, seriesTitles, null, null, null));
+        Assert.Same(baseTokens, TokenMapBuilder.ApplyTitleLanguageOverrides(baseTokens, seriesTitles, null, TitleLanguage.French, TitleLanguage.German));
+    }
+
+    [Fact]
+    public void CreateSampleTokenMaps_WithTitleLanguageOverrides_UpdatesSampleTitlesAcrossCards()
+    {
+        var maps = TokenMapBuilder.CreateSampleTokenMaps(
+            "https://shoko.example.com",
+            TitleLanguage.Romaji,
+            TitleLanguage.Japanese);
+
+        var episode = maps[nameof(NotificationTemplateSet.EpisodeMatched)];
+        Assert.Equal("Sousou no Frieren", episode["series.title"]);
+        Assert.Equal("おとぎ話のようなもの", episode["episode.title"]);
+        Assert.Equal("Sousou no Frieren - Episode 7 - おとぎ話のようなもの", episode["embed.title"]);
+
+        Assert.Equal("Sousou no Frieren (2023)", maps[nameof(NotificationTemplateSet.MovieMatched)]["embed.title"]);
+        Assert.Equal("Sousou no Frieren (2023)", maps[nameof(NotificationTemplateSet.EpisodesBatched)]["embed.title"]);
+        Assert.Equal("Sousou no Frieren", maps[nameof(NotificationTemplateSet.SeriesAdded)]["embed.title"]);
+    }
+
     private static IText CreateText(string value) =>
         Stub<IText>(new Dictionary<string, object?> { [nameof(IText.Value)] = value });
 
