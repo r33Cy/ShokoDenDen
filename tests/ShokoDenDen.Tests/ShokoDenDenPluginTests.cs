@@ -1,12 +1,16 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Shoko.Abstractions.Config;
+using Shoko.Abstractions.Config.Services;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.Plugin.Enums;
 using Shoko.Abstractions.Web.Services;
 using ShokoDenDen.Configuration;
 using ShokoDenDen.Discord;
+using ShokoDenDen.Notifications;
 using ShokoDenDen.Services;
 using ShokoDenDen.Templates;
 
@@ -127,9 +131,49 @@ public class ShokoDenDenPluginTests
         Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
     }
 
+    [Fact]
+    public void RegisterServices_RegistersDiscordNotificationProviderAsSingletonAndInterface()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        var configService = DispatchProxy.Create<IConfigurationService, StubConfigServiceProxy>();
+        services.AddSingleton(new ConfigurationProvider<ShokoDenDenConfiguration>(configService));
+
+        ShokoDenDenPlugin.RegisterServices(services, null!);
+
+        Assert.Contains(services, d =>
+            d.ServiceType == typeof(DiscordNotificationProvider) &&
+            d.Lifetime == ServiceLifetime.Singleton);
+        Assert.Contains(services, d =>
+            d.ServiceType == typeof(INotificationProvider) &&
+            d.Lifetime == ServiceLifetime.Singleton);
+
+        using var provider = services.BuildServiceProvider();
+        var concrete = provider.GetRequiredService<DiscordNotificationProvider>();
+        var notificationProvider = provider.GetRequiredService<INotificationProvider>();
+
+        Assert.Same(concrete, notificationProvider);
+        Assert.Equal("Discord", notificationProvider.Id);
+        Assert.Equal("Discord", notificationProvider.DisplayName);
+    }
+
     private class StubProxy : DispatchProxy
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
             targetMethod?.ReturnType == typeof(string) ? Path.GetTempPath() : null;
+    }
+
+    private class StubConfigServiceProxy : DispatchProxy
+    {
+        private static readonly ConfigurationInfo DummyInfo =
+            (ConfigurationInfo)RuntimeHelpers.GetUninitializedObject(typeof(ConfigurationInfo));
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod?.Name switch
+            {
+                nameof(IConfigurationService.GetConfigurationInfo) => DummyInfo,
+                nameof(IConfigurationService.Load) => new ShokoDenDenConfiguration(),
+                _ => null,
+            };
     }
 }

@@ -6,6 +6,7 @@ using Shoko.Abstractions.Plugin.Enums;
 using Shoko.Abstractions.Plugin.Models;
 using ShokoDenDen.Configuration;
 using ShokoDenDen.Discord;
+using ShokoDenDen.Notifications;
 using ShokoDenDen.Services;
 using ShokoDenDen.Templates;
 using ShokoDenDen.Web;
@@ -66,6 +67,8 @@ public class ShokoDenDenPlugin : IPlugin<ShokoDenDenConfiguration>, IPluginServi
         serviceCollection.TryAddSingleton(TimeProvider.System);
         serviceCollection.AddSingleton<NotificationTemplateProvider>();
         serviceCollection.AddSingleton<TokenMapBuilder>();
+        serviceCollection.AddSingleton<DiscordNotificationProvider>();
+        serviceCollection.AddSingleton<INotificationProvider>(sp => sp.GetRequiredService<DiscordNotificationProvider>());
         serviceCollection.AddHostedService<EventSubscriberService>();
     }
 }

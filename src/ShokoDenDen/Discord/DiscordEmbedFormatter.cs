@@ -8,6 +8,7 @@ using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Events;
 using Shoko.Abstractions.Video.Services;
+using ShokoDenDen.Notifications;
 using ShokoDenDen.Templates;
 
 namespace ShokoDenDen.Discord;
@@ -418,6 +419,104 @@ public static class DiscordEmbedFormatter
             ColorGreen);
     }
 
+    /// <summary>
+    /// Converts a platform-agnostic <see cref="RenderedNotification"/> into a Discord <see cref="NotificationEnvelope"/>,
+    /// enforcing Discord embed limits with surrogate-safe UTF-16 truncation and resolving artwork references lazily.
+    /// </summary>
+    /// <param name="notification">Platform-agnostic rendered notification.</param>
+    /// <param name="imageManager">Optional Shoko image manager used to resolve public remote artwork URLs.</param>
+    /// <param name="fallbackInstanceName">Optional fallback author name when <see cref="RenderedNotification.AuthorName"/> is blank.</param>
+    /// <returns>Notification envelope containing the mapped Discord payload and optional lazy artwork descriptors.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="notification"/> is <c>null</c>.</exception>
+    public static NotificationEnvelope FromRenderedNotification(
+        RenderedNotification notification,
+        IImageManager? imageManager = null,
+        string? fallbackInstanceName = null)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+
+        var remaining = TemplateRenderer.MaxTotalEmbedCharacters;
+        var title = TemplateRenderer.TakeFromBudget(
+            string.IsNullOrWhiteSpace(notification.Title) ? null : notification.Title.Trim(),
+            TemplateRenderer.MaxTitleLength,
+            ref remaining);
+        var authorName = TemplateRenderer.TakeFromBudget(
+            RenderedNotification.ResolveAuthorName(notification.AuthorName, fallbackInstanceName),
+            TemplateRenderer.MaxAuthorNameLength,
+            ref remaining);
+        var footerText = TemplateRenderer.TakeFromBudget(
+            string.IsNullOrWhiteSpace(notification.FooterText) ? DefaultInstanceName : notification.FooterText.Trim(),
+            TemplateRenderer.MaxFooterTextLength,
+            ref remaining);
+        var description = TemplateRenderer.TakeFromBudget(
+            string.IsNullOrWhiteSpace(notification.Description) ? null : notification.Description.Trim(),
+            TemplateRenderer.MaxDescriptionLength,
+            ref remaining);
+        var url = string.IsNullOrWhiteSpace(notification.Url) ? null : notification.Url.Trim();
+
+        var fields = new List<DiscordEmbedField>();
+        if (notification.Fields is not null)
+        {
+            foreach (var field in notification.Fields)
+            {
+                if (field is null)
+                    continue;
+
+                if (fields.Count >= TemplateRenderer.MaxFieldCount)
+                    break;
+
+                if (string.IsNullOrWhiteSpace(field.Name) || string.IsNullOrWhiteSpace(field.Value))
+                    continue;
+
+                var clampedName = TemplateRenderer.Truncate(field.Name.Trim(), TemplateRenderer.MaxFieldNameLength);
+                if (string.IsNullOrWhiteSpace(clampedName) || remaining <= clampedName.Length)
+                    break;
+
+                var fieldRemaining = remaining - clampedName.Length;
+                var clampedValue = TemplateRenderer.TakeFromBudget(
+                    field.Value.Trim(),
+                    TemplateRenderer.MaxFieldValueLength,
+                    ref fieldRemaining);
+                if (clampedValue is null)
+                    break;
+
+                remaining = fieldRemaining;
+                fields.Add(new DiscordEmbedField
+                {
+                    Name = clampedName,
+                    Value = clampedValue,
+                    Inline = field.Inline,
+                });
+            }
+        }
+
+        var attachments = new List<EmbedAttachment>(2);
+        var thumbnailUrl = ResolveImageMedia(true, notification.PosterImage, "poster", imageManager, attachments);
+        var imageUrl = ResolveImageMedia(true, notification.BackdropImage, "backdrop", imageManager, attachments);
+
+        var embed = new DiscordEmbed
+        {
+            Title = title,
+            Url = url,
+            Description = description,
+            Color = notification.Color,
+            Author = authorName is not null
+                ? new DiscordEmbedAuthor
+                {
+                    Name = authorName,
+                    IconUrl = DefaultAuthorIconUrl,
+                }
+                : null,
+            Thumbnail = thumbnailUrl is not null ? new DiscordEmbedMedia { Url = thumbnailUrl } : null,
+            Image = imageUrl is not null ? new DiscordEmbedMedia { Url = imageUrl } : null,
+            Fields = fields.Count > 0 ? fields : null,
+            Footer = footerText is not null ? new DiscordEmbedFooter { Text = footerText } : null,
+            Timestamp = notification.Timestamp,
+        };
+
+        return new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [embed] }, attachments);
+    }
+
     private static NotificationEnvelope RenderTemplatedEnvelope(
         NotificationTemplate template,
         IReadOnlyDictionary<string, string?> tokens,
@@ -429,33 +528,38 @@ public static class DiscordEmbedFormatter
     {
         var attachments = new List<EmbedAttachment>(2);
 
-        string? TryAttach(bool enabled, IImage? image, string baseName)
-        {
-            if (!enabled || image is null)
-                return null;
-
-            if (TryResolveRemoteImageUrl(image, imageManager) is { } remoteUrl)
-                return remoteUrl;
-
-            if (!IsAvailableImage(image))
-                return null;
-
-            var attachment = CreateAttachment(image, baseName);
-            attachments.Add(attachment);
-            return $"attachment://{attachment.FileName}";
-        }
-
         var context = new DiscordEmbedContext(
             AuthorName: ResolveAuthorName(instanceName),
             AuthorIconUrl: DefaultAuthorIconUrl,
             FooterText: DefaultInstanceName,
-            ThumbnailUrl: TryAttach(template.ShowPoster, posterImage, "poster"),
-            ImageUrl: TryAttach(template.ShowBackdrop, backdropImage, "backdrop"),
+            ThumbnailUrl: ResolveImageMedia(template.ShowPoster, posterImage, "poster", imageManager, attachments),
+            ImageUrl: ResolveImageMedia(template.ShowBackdrop, backdropImage, "backdrop", imageManager, attachments),
             FallbackColor: fallbackColor,
             Timestamp: DateTimeOffset.UtcNow);
 
         var embed = TemplateRenderer.Render(template, tokens, context);
         return new NotificationEnvelope(new DiscordWebhookPayload { Embeds = [embed] }, attachments);
+    }
+
+    private static string? ResolveImageMedia(
+        bool enabled,
+        IImage? image,
+        string baseName,
+        IImageManager? imageManager,
+        List<EmbedAttachment> attachments)
+    {
+        if (!enabled || image is null)
+            return null;
+
+        if (TryResolveRemoteImageUrl(image, imageManager) is { } remoteUrl)
+            return remoteUrl;
+
+        if (!IsAvailableImage(image))
+            return null;
+
+        var attachment = CreateAttachment(image, baseName);
+        attachments.Add(attachment);
+        return $"attachment://{attachment.FileName}";
     }
 
     private static bool CanResolveImage(IImage? image, IImageManager? imageManager) =>

@@ -29,14 +29,14 @@ public sealed record DiscordEmbedContext(
 /// </summary>
 public static partial class TemplateRenderer
 {
-    private const int MaxTitleLength = 256;
-    private const int MaxDescriptionLength = 4096;
+    internal const int MaxTitleLength = 256;
+    internal const int MaxDescriptionLength = 4096;
     internal const int MaxAuthorNameLength = 256;
-    private const int MaxFooterTextLength = 2048;
-    private const int MaxFieldNameLength = 256;
+    internal const int MaxFooterTextLength = 2048;
+    internal const int MaxFieldNameLength = 256;
     internal const int MaxFieldValueLength = 1024;
     internal const int MaxFieldCount = 25;
-    private const int MaxTotalEmbedCharacters = 6000;
+    internal const int MaxTotalEmbedCharacters = 6000;
 
     [GeneratedRegex(@"\{([a-zA-Z0-9._-]+)\}")]
     private static partial Regex TokenRegex();
@@ -201,7 +201,7 @@ public static partial class TemplateRenderer
     private static string? NonEmptyOrNull(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value;
 
-    private static string? TakeFromBudget(string? value, int fieldLimit, ref int remaining)
+    internal static string? TakeFromBudget(string? value, int fieldLimit, ref int remaining)
     {
         if (value is null || remaining <= 0)
             return null;
