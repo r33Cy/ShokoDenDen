@@ -31,6 +31,7 @@ public sealed class NotificationBatcher<TItem> : IDisposable
     /// <param name="onBatch">Callback invoked outside locks when a batch flushes at or above <c>MinimumBatchSize</c>.</param>
     /// <param name="timeProvider">Time provider for debounce and max-wait timers (defaults to <see cref="TimeProvider.System"/>).</param>
     /// <param name="logger">Optional logger.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="onSingle"/> or <paramref name="onBatch"/> is <c>null</c>.</exception>
     public NotificationBatcher(
         Action<TItem> onSingle,
         Action<IReadOnlyList<TItem>> onBatch,
@@ -51,6 +52,7 @@ public sealed class NotificationBatcher<TItem> : IDisposable
     /// </summary>
     /// <param name="item">Item to batch.</param>
     /// <param name="settings">Active batching configuration.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="item"/> or <paramref name="settings"/> is <c>null</c>.</exception>
     public void Add(TItem item, ShokoDenDenConfiguration.BatchingConfiguration settings)
     {
         ArgumentNullException.ThrowIfNull(item);

@@ -66,7 +66,7 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
     /// Migrates legacy <c>v1.x</c> configuration JSON (top-level <c>DiscordWebhookUrl</c> and
     /// <c>EnabledEvents</c>) to the <c>v2.0</c> multi-target schema before Shoko Server loads it.
     /// </summary>
-    /// <param name="config">Raw serialized configuration JSON read from disk.</param>
+    /// <param name="config">Raw serialised configuration JSON read from disk.</param>
     /// <param name="applicationPaths">Shoko application paths.</param>
     /// <returns>
     /// The migrated JSON string when upgrading from <c>SchemaVersion &lt; 2</c>, or the exact
@@ -251,6 +251,7 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
     /// </summary>
     /// <param name="context">Configuration action context supplied by Shoko Server.</param>
     /// <returns>Inline UI action result summarising per-target test outcomes.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <c>null</c>.</exception>
     [Display(Name = "Test All Targets", Description = "Send a test notification to all enabled notification targets.")]
     [CustomAction(Theme = DisplayColorTheme.Primary, Position = DisplayButtonPosition.End)]
     public ConfigurationActionResult TestAllTargets(ConfigurationActionContext<ShokoDenDenConfiguration> context) =>
@@ -261,6 +262,7 @@ public class ShokoDenDenConfiguration : IPluginConfiguration, IVisibleConfigurat
     /// </summary>
     /// <param name="context">Configuration action context supplied by Shoko Server.</param>
     /// <returns>Inline UI action result indicating success or failure.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <c>null</c>.</exception>
     [Display(
         Name = "Reset Templates to Defaults",
         Description = "Restore templates.json to the built-in default Discord notification card layouts.")]

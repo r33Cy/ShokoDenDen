@@ -12,15 +12,17 @@ ShokoDenDen is a background notification plugin for Shoko Server v6 (`.NET 10.0`
 
 ## ✨ Features
 
-ShokoDenDen places incoming library events into a bounded `256`-item channel and delivers them sequentially in the background, backing off when Discord returns `429 Retry-After`.
+ShokoDenDen sends events to one or more named notification targets (`Targets`), each with its own `EnabledEvents` toggles, optional `InstanceName`, and separate Series Title and Episode Title language overrides (defaulting to Follow Shoko Server). Each target gets its own bounded `256`-item background delivery lane, so a slow, offline, or `429 Retry-After` rate-limited target never delays the others.
 
 Matched episodes, matched movies, batched episodes, newly added series, and failed matches (Manual Interaction Needed) each have their own layout in `templates.json`. Poster and backdrop artwork uses Shoko's remote HTTPS image URLs when available (so Discord mobile shows text notifications instead of "Sent an image") and falls back to `multipart/form-data` uploads for local-only artwork, falling back to plain JSON if an upload fails. When you edit card titles, descriptions, colours, artwork toggles, or `{token}` fields in `templates.json`, the plugin reloads them on the next notification with no restart needed.
 
 Batching is off by default. Turn it on and episodes matched for the same series within a short window are rolled into one summary card with the episode range, total size, release groups, and qualities, so a season import doesn't post one embed per file. Video file events (detected, hashed, relocated, deleted), failed matches, and release deletions are rolled up the same way, one card per event type listing the file names in alphabetical order.
 
-You can configure the plugin inside Shoko Server Web UI, where the webhook URL stays masked and buttons let you send a test card or reset templates to defaults. A Templates tab lets you edit every card visually or as raw JSON and shows a live Discord preview as you type.
+You can manage targets inside Shoko Server Web UI, where each target's webhook URL stays masked. Buttons let you send a test card to a single target (saved or unsaved draft), run Test All Targets across every enabled target, or reset templates to defaults. A Templates tab lets you edit every card visually or as raw JSON and shows a live Discord preview as you type.
 
 ## 📡 Supported events
+
+Event toggles are configured per target. The Default column shows what a newly created target starts with.
 
 | Setting | Shoko Event | Default | Notification Card |
 | --- | --- | --- | --- |
@@ -133,26 +135,39 @@ On Windows, you can run `powershell -ExecutionPolicy Bypass -File scripts\build.
 
 Once ShokoDenDen is enabled in Plugin Management, open Settings in Shoko Server Web UI, look under Plugins for ShokoDenDen, and select Settings (you can also open the embedded page in a new browser tab).
 
-![Discord Webhook settings in ShokoDenDen](assets/samples/settings-discord.png)
+### 🎯 Targets
 
-- Discord Webhook URL accepts an HTTPS webhook URL from `discord.com`, `discordapp.com`, `ptb.discord.com`, or `canary.discord.com`. Shoko Server masks the stored value in the UI, and saves reject non-empty URLs that do not match an HTTPS Discord webhook endpoint while allowing blank values.
+Fresh `v2.0` installs start with an empty `Targets` list. Select **+ Add Target** to create a destination, then edit, enable, disable, or delete it inline (deleting asks for confirmation inside the card).
+
+- Name labels the target in the UI and logs. Each target also keeps its own internal ID.
+- Type selects the provider (`Discord` is built into `v2.0`).
+- Discord Webhook URL accepts an HTTPS webhook URL from `discord.com`, `discordapp.com`, `ptb.discord.com`, or `canary.discord.com`. Shoko Server masks stored URLs in the UI. Enabled targets require a valid URL, while disabled drafts can be left blank. Two targets can share the same webhook URL if you want different event routing or title languages in one channel.
+- Series Title Language and Episode Title Language can each override the language for that target independently, such as Romaji series titles paired with English episode titles. Both default to Follow Shoko Server. When an override language is missing for a title, ShokoDenDen falls back to Shoko's default title.
+- Instance Name sets an optional per-target author label. Leaving it blank uses the global Instance Name, or `ShokoDenDen` if that is also blank.
+- Enabled Events picks which of the 9 Shoko events are sent to that target.
+- Test sends a sample Episode Matched card for that target using its title language overrides and instance name, whether the target is already saved or still an unsaved draft. Test All Targets sends a test card to every enabled target at once.
+
+### 🔁 Upgrading from `v1.x`
+
+ShokoDenDen migrates `v1.x` configuration files automatically when Shoko Server loads them. If your old file had a non-empty `DiscordWebhookUrl`, it becomes an enabled `Default Discord` target carrying over your previous `EnabledEvents`. If the old webhook URL was blank, `Targets` starts empty.
+
+### 🌐 General
+
 - Shoko Web UI Base URL sets the optional base address of your Shoko Web UI (such as `https://shoko.example.com` or `http://10.0.0.32:8111/webui`) so embed titles link back to Shoko. Non-empty values must be valid HTTP or HTTPS URLs, and trailing `/webui` segments are handled without doubling.
-- Instance Name sets an optional author label at the top of embeds and defaults to `ShokoDenDen`.
+- Instance Name sets an optional global author label at the top of embeds and defaults to `ShokoDenDen`.
 
-![Enabled Events settings in ShokoDenDen](assets/samples/settings-enabled-events.png)
-
-- Enabled Events toggles which Shoko Server events send notifications.
+### 🗂️ Episode batching
 
 ![Episode Batching settings in ShokoDenDen](assets/samples/settings-episode-batching.png)
 
-- Episode Batching rolls matched episodes for the same series into one Episodes Batched card, and video file events, failed matches, and release deletions into one summary card per event type. It's off by default.
-  - Debounce Window (`5` to `300` seconds, default `30`) is how long to wait for another episode of the same series, or another file event of the same type. Each new arrival restarts the wait.
-  - Max Wait (`5` to `600` seconds, default `120`) is the longest a batch can stay open, counted from its first item. It can't be shorter than the debounce window.
-  - Minimum Batch Size (`2` to `50`, default `2`): batches smaller than this are sent as the normal single cards.
-  - A batch is sent straight away once it reaches 50 items, and anything still waiting is sent when Shoko Server shuts down.
-- Test Webhook sends a sample Episode Matched card using your active `templates.json`, Instance Name, and Shoko Web UI Base URL.
+Batching is global across all targets and off by default. When a batch flushes, each matching target receives a card rendered with its own title language overrides and instance name.
 
-After saving your Discord Webhook URL, use Test Webhook to preview your `templates.json` layout in Discord without waiting for a library event.
+- Debounce Window (`5` to `300` seconds, default `30`) is how long to wait for another episode of the same series, or another file event of the same type. Each new arrival restarts the wait.
+- Max Wait (`5` to `600` seconds, default `120`) is the longest a batch can stay open, counted from its first item. It can't be shorter than the debounce window.
+- Minimum Batch Size (`2` to `50`, default `2`): batches smaller than this are sent as the normal single cards.
+- A batch is sent straight away once it reaches 50 items, and anything still waiting is sent when Shoko Server shuts down.
+
+After saving a target's Discord Webhook URL, use Test (or Test All Targets) to preview your `templates.json` layout in Discord without waiting for a library event.
 
 ### 🖌️ Templates tab
 
@@ -173,7 +188,7 @@ The Templates tab edits `templates.json` without leaving Shoko Web UI. You'll ne
 
 ## 🎨 Custom templates
 
-On the first notification or Test Webhook click, ShokoDenDen creates a default template file at:
+On the first notification or test notification, ShokoDenDen creates a default template file at:
 
 ```text
 <ConfigurationsPath>/7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74/templates.json

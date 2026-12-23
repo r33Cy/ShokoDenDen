@@ -1,6 +1,6 @@
 # ADR-0007: Multi-Target Notification Providers and Per-Target Title Language Overrides
 
-- **Status**: Proposed (extends [ADR-0001](0001-non-blocking-event-subscriber.md), [ADR-0002](0002-local-json-settings-via-application-paths.md), [ADR-0003](0003-declarative-notification-templates-and-local-artwork.md), [ADR-0005](0005-episode-batching-and-template-editor.md); amends [ADR-0004](0004-embedded-plugin-configuration-view.md))
+- **Status**: Accepted (extends [ADR-0001](0001-non-blocking-event-subscriber.md), [ADR-0002](0002-local-json-settings-via-application-paths.md), [ADR-0003](0003-declarative-notification-templates-and-local-artwork.md), [ADR-0005](0005-episode-batching-and-template-editor.md); amends [ADR-0004](0004-embedded-plugin-configuration-view.md))
 - **Date**: 2026-12-09
 
 ## Context
@@ -14,7 +14,7 @@ In `v1.x`, `ShokoDenDenConfiguration` stores a single `DiscordWebhookUrl` and a 
 3. **Per-target bounded delivery lanes**: Give each target its own bounded FIFO delivery queue and worker so slow, offline, or rate-limited (`429 Retry-After`) targets never block or delay delivery to other targets.
 4. **Global batching with title snapshots + per-target rendering**: Keep `ShokoWebUiBaseUrl`, `Batching`, and `Templates` global; capture lightweight `ITitle` candidate snapshots synchronously on the Shoko event thread so the global `NotificationBatcher` instances batch once and render one `RenderedNotification` per matching target at dispatch or flush time with that target's `SeriesTitleLanguageOverride`, `EpisodeTitleLanguageOverride`, and `InstanceName`. Short-circuit token extraction and batching completely when no enabled target subscribes to an event.
 5. **Separate series and episode title language overrides**: Resolve `SeriesTitleLanguageOverride` and `EpisodeTitleLanguageOverride` independently (`Official`/`Main`/untyped → `Synonym`/`Short` in the requested language → Shoko's default `Title`, ranking synthesized/generic episode titles last and overriding Shoko's per-series language preference when set).
-6. **Admin-authorised `POST /api/v3/Plugin/ShokoDenDen/Targets/Test` + `TestAllTargets`**: Add a per-target test endpoint (using `ConfigurationSecrets.Resolve` so masked saved secrets and unsaved drafts can both be tested) and replace the legacy `TestWebhook` `[CustomAction]` with `TestAllTargets`.
+6. **Admin-authorised target API + `TestAllTargets`**: Add `POST /api/v3/Plugin/ShokoDenDen/Targets/Test` (using `ConfigurationSecrets.Resolve` so masked saved secrets and unsaved drafts can both be tested) and `GET /api/v3/Plugin/ShokoDenDen/Targets/Metadata` (returning registered `INotificationProvider` descriptors and curated `TitleLanguage` options), and replace the legacy `TestWebhook` `[CustomAction]` with `TestAllTargets`.
 
 ## Considered Options
 
@@ -27,4 +27,4 @@ In `v1.x`, `ShokoDenDenConfiguration` stores a single `DiscordWebhookUrl` and a 
 
 - `ShokoDenDen` gains multi-channel routing, per-target title language customisation, and a tested `INotificationProvider` seam for `v2.1+` platforms with zero new NuGet dependencies.
 - Existing `v1.x` `ShokoDenDen.json` files migrate automatically on load without user intervention; fresh `v2.0` installs start with an empty `Targets` list.
-- [ADR-0004](0004-embedded-plugin-configuration-view.md)'s constraint on custom REST endpoints is further relaxed for `POST /api/v3/Plugin/ShokoDenDen/Targets/Test` (admin/init role required, `no-store`, `nosniff`, excluded from Swagger), while configuration persistence and secret masking remain in Shoko Server's `/api/v3/Configuration` pipeline.
+- [ADR-0004](0004-embedded-plugin-configuration-view.md)'s constraint on custom REST endpoints is further relaxed for `POST /api/v3/Plugin/ShokoDenDen/Targets/Test` and `GET /api/v3/Plugin/ShokoDenDen/Targets/Metadata` (both require the `admin` or `init` role, send `no-store` and `nosniff`, and are excluded from Swagger), while configuration persistence and secret masking remain in Shoko Server's `/api/v3/Configuration` pipeline.

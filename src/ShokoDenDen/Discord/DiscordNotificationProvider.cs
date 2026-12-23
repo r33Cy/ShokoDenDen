@@ -19,7 +19,7 @@ public sealed class DiscordNotificationProvider : INotificationProvider
     private readonly IImageManager? _imageManager;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="DiscordNotificationProvider"/> class.
+    /// Initialises a new instance of the <see cref="DiscordNotificationProvider"/> class.
     /// </summary>
     /// <param name="webhookClient">Discord webhook HTTP client.</param>
     /// <param name="imageManager">Optional Shoko image manager used to resolve public remote artwork URLs.</param>

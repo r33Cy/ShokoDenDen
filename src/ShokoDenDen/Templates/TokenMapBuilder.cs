@@ -79,7 +79,7 @@ public sealed partial class TokenMapBuilder
     private static partial Regex UnresolvedRoutePlaceholderRegex();
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="TokenMapBuilder"/> class.
+    /// Initialises a new instance of the <see cref="TokenMapBuilder"/> class.
     /// </summary>
     /// <param name="metadataService">Optional metadata service used for merged genre resolution.</param>
     /// <param name="webUiService">Optional web UI service used to construct Shoko Web UI deep links.</param>
@@ -100,6 +100,7 @@ public sealed partial class TokenMapBuilder
     /// <param name="args">Release saved event arguments.</param>
     /// <param name="shokoWebUiBaseUrl">Optional user-configured Shoko Web UI base URL.</param>
     /// <returns>Dictionary of resolved tokens keyed without braces.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="args"/> is <c>null</c>.</exception>
     public IReadOnlyDictionary<string, string?> BuildForReleaseSaved(
         VideoReleaseSavedEventArgs args,
         string? shokoWebUiBaseUrl = null)
@@ -160,6 +161,8 @@ public sealed partial class TokenMapBuilder
     /// <param name="items">Ordered episode snapshots belonging to the same series.</param>
     /// <param name="shokoWebUiBaseUrl">Optional user-configured Shoko Web UI base URL.</param>
     /// <returns>Dictionary of resolved batch, series, and link tokens keyed without braces.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="items"/> is empty.</exception>
     public IReadOnlyDictionary<string, string?> BuildForEpisodesBatched(
         IReadOnlyList<EpisodeBatchItem> items,
         string? shokoWebUiBaseUrl = null)
@@ -235,6 +238,7 @@ public sealed partial class TokenMapBuilder
     /// <param name="args">Series info updated event arguments.</param>
     /// <param name="shokoWebUiBaseUrl">Optional user-configured Shoko Web UI base URL.</param>
     /// <returns>Dictionary of resolved tokens keyed without braces.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="args"/> is <c>null</c>.</exception>
     public IReadOnlyDictionary<string, string?> BuildForSeriesAdded(
         SeriesInfoUpdatedEventArgs args,
         string? shokoWebUiBaseUrl = null)
@@ -271,6 +275,7 @@ public sealed partial class TokenMapBuilder
     /// <param name="args">Release search completed event arguments.</param>
     /// <param name="shokoWebUiBaseUrl">Optional user-configured Shoko Web UI base URL.</param>
     /// <returns>Dictionary of resolved tokens keyed without braces.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="args"/> is <c>null</c>.</exception>
     public IReadOnlyDictionary<string, string?> BuildForMappingFailed(
         VideoReleaseSearchCompletedEventArgs args,
         string? shokoWebUiBaseUrl = null)
@@ -305,6 +310,7 @@ public sealed partial class TokenMapBuilder
     /// <paramref name="baseTokens"/> unchanged when no override applies or neither resolved title differs;
     /// otherwise a cloned dictionary with updated title tokens and recomputed <c>embed.title</c>.
     /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="baseTokens"/> is <c>null</c>.</exception>
     public static IReadOnlyDictionary<string, string?> ApplyTitleLanguageOverrides(
         IReadOnlyDictionary<string, string?> baseTokens,
         IReadOnlyList<TitleCandidate>? seriesTitles,
