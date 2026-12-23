@@ -53,7 +53,10 @@ public class SettingsPageEndpointsTests
 
         string[] requiredFieldKeys =
         [
-            "DiscordWebhookUrl",
+            "Targets",
+            "WebhookUrl",
+            "SeriesTitleLanguageOverride",
+            "EpisodeTitleLanguageOverride",
             "ShokoWebUiBaseUrl",
             "InstanceName",
             "EnabledEvents",
@@ -64,6 +67,8 @@ public class SettingsPageEndpointsTests
             "VideoFileRelocated",
             "VideoFileDeleted",
             "SeriesAdded",
+            "ReleaseDeleted",
+            "SeriesRemoved",
         ];
 
         foreach (var key in requiredFieldKeys)
@@ -71,8 +76,10 @@ public class SettingsPageEndpointsTests
             Assert.Contains(key, html);
         }
 
+        Assert.Contains("/Plugin/ShokoDenDen/Targets/Metadata", html);
+        Assert.Contains("/Plugin/ShokoDenDen/Targets/Test", html);
         Assert.Contains("PerformAction", html);
-        Assert.Contains("TestWebhook", html);
+        Assert.Contains("TestAllTargets", html);
         Assert.Contains("ResetTemplates", html);
         Assert.Contains("sessionStorage", html);
         Assert.Contains("localStorage", html);

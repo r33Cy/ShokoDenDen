@@ -165,12 +165,12 @@ function createHarness({
     ['tab-settings-btn', 'button', ['tab-btn']],
     ['tab-templates-btn', 'button', ['tab-btn']],
     ['settings-form', 'form', ['container', 'hidden']],
-    ['webhook-url', 'input', []],
-    ['webhook-reveal-btn', 'button', ['btn-secondary', 'hidden']],
-    ['webhook-clear-btn', 'button', ['btn-secondary', 'hidden']],
+    ['add-target-btn', 'button', ['btn-secondary']],
+    ['targets-empty-state', 'div', ['target-empty', 'hidden']],
+    ['empty-add-target-btn', 'button', ['btn-primary']],
+    ['targets-list', 'div', ['target-list']],
     ['webui-base-url', 'input', []],
     ['instance-name', 'input', []],
-    ['events-list', 'div', ['toggle-list']],
     ['batching-enabled', 'input', []],
     ['batching-window', 'input', []],
     ['batching-window-error', 'p', ['field-error', 'hidden']],
@@ -178,7 +178,7 @@ function createHarness({
     ['batching-maxwait-error', 'p', ['field-error', 'hidden']],
     ['batching-minsize', 'input', []],
     ['batching-minsize-error', 'p', ['field-error', 'hidden']],
-    ['test-webhook-btn', 'button', ['btn-secondary']],
+    ['test-all-targets-btn', 'button', ['btn-secondary']],
     ['discard-btn', 'button', ['btn-secondary']],
     ['save-btn', 'button', ['btn-primary']],
     ['templates-panel', 'section', ['container', 'hidden']],
@@ -219,7 +219,7 @@ function createHarness({
     if (initiallyDisabledIds.includes(id)) {
       el.disabled = true;
     }
-    if (id === 'webhook-url' || id === 'auth-key-input') {
+    if (id === 'auth-key-input') {
       el.type = 'password';
     }
     if (checkboxIds.includes(id)) {
@@ -234,17 +234,16 @@ function createHarness({
 
   const form = byId.get('settings-form');
   form.append(
-    byId.get('webhook-url'),
-    byId.get('webhook-reveal-btn'),
-    byId.get('webhook-clear-btn'),
+    byId.get('add-target-btn'),
+    byId.get('empty-add-target-btn'),
+    byId.get('targets-list'),
     byId.get('webui-base-url'),
     byId.get('instance-name'),
-    byId.get('events-list'),
     byId.get('batching-enabled'),
     byId.get('batching-window'),
     byId.get('batching-maxwait'),
     byId.get('batching-minsize'),
-    byId.get('test-webhook-btn'),
+    byId.get('test-all-targets-btn'),
     byId.get('discard-btn'),
     byId.get('save-btn'),
   );
@@ -314,6 +313,7 @@ function createHarness({
   const sandbox = {
     console,
     Headers,
+    crypto: globalThis.crypto,
     Error,
     JSON,
     Math,
@@ -395,15 +395,48 @@ function jsonResponse(body, status = 200) {
 
 const CONFIG_ID = '7220f170-c9ef-55b8-ab27-d82ef204acc5';
 const TEMPLATES_PATH = '/api/v3/Plugin/ShokoDenDen/Templates';
+const TARGETS_METADATA_PATH = '/api/v3/Plugin/ShokoDenDen/Targets/Metadata';
+const TARGET_TEST_PATH = '/api/v3/Plugin/ShokoDenDen/Targets/Test';
 const CARD_KEYS = ['EpisodeMatched', 'MovieMatched', 'EpisodesBatched', 'SeriesAdded', 'ManualInteractionNeeded'];
 
-function defaultConfig() {
+function defaultTargetsMetadata() {
   return {
-    DiscordWebhookUrl: null,
+    Providers: [{ Id: 'Discord', DisplayName: 'Discord' }],
+    TitleLanguages: [
+      { Value: null, Label: 'Follow Shoko Server', Pinned: true },
+      { Value: 'English', Label: 'English', Pinned: true },
+      { Value: 'Romaji', Label: 'Romaji', Pinned: true },
+      { Value: 'Japanese', Label: 'Japanese', Pinned: true },
+      { Value: 'Main', Label: 'Main (Source Default)', Pinned: true },
+      { Value: 'French', Label: 'French', Pinned: false },
+      { Value: 'German', Label: 'German', Pinned: false },
+    ],
+  };
+}
+
+function defaultTarget(overrides = {}) {
+  return {
+    Id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    Name: 'Default Discord',
+    Type: 'Discord',
+    Enabled: true,
+    EnabledEvents: { ReleaseSaved: true, MappingFailed: true },
+    SeriesTitleLanguageOverride: null,
+    EpisodeTitleLanguageOverride: null,
+    InstanceName: null,
+    Discord: { WebhookUrl: null },
+    ...overrides,
+  };
+}
+
+function defaultConfig(overrides = {}) {
+  return {
+    SchemaVersion: 2,
     ShokoWebUiBaseUrl: null,
     InstanceName: 'Home Shoko',
-    EnabledEvents: { ReleaseSaved: true },
     Batching: { Enabled: false, WindowSeconds: 30, MaxWaitSeconds: 120, MinimumBatchSize: 2 },
+    Targets: [defaultTarget()],
+    ...overrides,
   };
 }
 
@@ -547,9 +580,12 @@ function templatesResponse() {
  */
 function createAppHarness({
   config = defaultConfig(),
+  metadata = defaultTargetsMetadata(),
   onConfigPut,
   onTemplatesGet,
   onTemplatesPut,
+  onTargetsMetadataGet,
+  onTargetTestPost,
   onPerformAction,
   ...harnessOptions
 } = {}) {
@@ -560,6 +596,15 @@ function createAppHarness({
     if (url.includes(`/Configuration/${CONFIG_ID}`)) {
       if (method === 'PUT') return onConfigPut ? onConfigPut(JSON.parse(options.body)) : jsonResponse({});
       return jsonResponse(config);
+    }
+    if (url.endsWith('/Plugin/ShokoDenDen/Targets/Metadata')) {
+      return onTargetsMetadataGet ? onTargetsMetadataGet() : jsonResponse(metadata);
+    }
+    if (url.endsWith('/Plugin/ShokoDenDen/Targets/Test')) {
+      const body = JSON.parse(options.body);
+      return onTargetTestPost
+        ? onTargetTestPost(body, options)
+        : jsonResponse({ Success: true, Message: 'Test notification sent successfully.' });
     }
     if (url.endsWith('/Plugin/ShokoDenDen/Templates')) {
       if (method === 'PUT') {
@@ -598,12 +643,10 @@ test('deriveApiBase supports root and reverse-proxy subpaths', async () => {
       if (url.includes('/Configuration?pluginID=')) {
         return jsonResponse([{ ID: configId }]);
       }
-      return jsonResponse({
-        DiscordWebhookUrl: null,
-        ShokoWebUiBaseUrl: null,
-        InstanceName: null,
-        EnabledEvents: { ReleaseSaved: true },
-      });
+      if (url.endsWith('/Plugin/ShokoDenDen/Targets/Metadata')) {
+        return jsonResponse(defaultTargetsMetadata());
+      }
+      return jsonResponse(defaultConfig());
     },
   });
 
@@ -614,94 +657,85 @@ test('deriveApiBase supports root and reverse-proxy subpaths', async () => {
     '/shoko/api/v3/Configuration?pluginID=7e4c8d1b-3f5a-4b92-8e61-2d0a9f3c5b74',
   );
   assert.equal(urls[1], `/shoko/api/v3/Configuration/${configId}`);
+  assert.equal(urls[2], '/shoko/api/v3/Plugin/ShokoDenDen/Targets/Metadata');
 });
 
-test('masked webhook sentinel is preserved on save, toggled via Clear, and reset on Discard', async () => {
-  const configId = '7220f170-c9ef-55b8-ab27-d82ef204acc5';
+test('masked target webhook sentinel is preserved on save, toggled via Clear, and reset on Discard', async () => {
   const savedPayloads = [];
   const sentinel = '***SECRET-UNCHANGED:abc123***';
 
-  const harness = createHarness({
-    fetchHandler: (url, options) => {
-      if (url.endsWith(`/Configuration/${configId}`) && options.method === 'PUT') {
-        savedPayloads.push(JSON.parse(options.body));
-        return jsonResponse({ Refresh: false });
-      }
-      if (url.includes('/Configuration?pluginID=')) {
-        return jsonResponse([{ ID: configId }]);
-      }
-      return jsonResponse({
-        DiscordWebhookUrl: sentinel,
-        ShokoWebUiBaseUrl: 'http://10.0.0.32:8111',
-        InstanceName: 'Home Shoko',
-        EnabledEvents: { ReleaseSaved: true, MappingFailed: true },
-      });
+  const harness = createAppHarness({
+    config: defaultConfig({
+      ShokoWebUiBaseUrl: 'http://10.0.0.32:8111',
+      InstanceName: 'Home Shoko',
+      Targets: [
+        defaultTarget({
+          Discord: { WebhookUrl: sentinel },
+        }),
+      ],
+    }),
+    onConfigPut: body => {
+      savedPayloads.push(body);
+      return jsonResponse({ Refresh: false });
     },
   });
 
   await harness.flush();
 
   const { byId } = harness;
-  assert.equal(byId.get('webhook-url').value, '');
-  assert.equal(byId.get('webhook-clear-btn').classList.contains('hidden'), false);
+  assert.equal(byId.get('target-0-webhook').value, '');
+  assert.equal(byId.get('target-0-webhook-clear').classList.contains('hidden'), false);
   assert.equal(byId.get('save-btn').disabled, true);
   assert.equal(byId.get('discard-btn').disabled, true);
 
   // Edit another field and save -> sentinel must still be sent intact.
-  byId.get('instance-name').value = 'Updated Shoko';
-  byId.get('instance-name').dispatchEvent({ type: 'input' });
+  fireInput(byId.get('instance-name'), 'Updated Shoko');
   assert.equal(byId.get('save-btn').disabled, false);
 
   byId.get('settings-form').dispatchEvent({ type: 'submit' });
   await harness.flush();
 
   assert.equal(savedPayloads.length, 1);
-  assert.equal(savedPayloads[0].DiscordWebhookUrl, sentinel);
+  assert.equal(savedPayloads[0].Targets[0].Discord.WebhookUrl, sentinel);
   assert.equal(savedPayloads[0].InstanceName, 'Updated Shoko');
 
   // Clicking Clear marks form dirty; Discard restores clean snapshot.
-  byId.get('webhook-clear-btn').click();
+  byId.get('target-0-toggle-edit').click();
+  byId.get('target-0-webhook-clear').click();
   assert.equal(byId.get('save-btn').disabled, false);
-  assert.equal(byId.get('webhook-clear-btn').textContent, 'Undo Clear');
+  assert.equal(byId.get('target-0-webhook-clear').textContent, 'Undo Clear');
 
   byId.get('discard-btn').click();
   assert.equal(byId.get('save-btn').disabled, true);
-  assert.equal(byId.get('webhook-clear-btn').textContent, 'Clear');
+  assert.equal(byId.get('target-0-webhook-clear').textContent, 'Clear');
 });
 
-test('validation errors from PUT render in status banner without discarding edits', async () => {
-  const configId = '7220f170-c9ef-55b8-ab27-d82ef204acc5';
-  const harness = createHarness({
-    fetchHandler: (url, options) => {
-      if (url.endsWith(`/Configuration/${configId}`) && options.method === 'PUT') {
-        return jsonResponse({
-          ValidationErrors: {
-            DiscordWebhookUrl: ['The Discord Webhook URL must be a valid HTTPS Discord webhook endpoint.'],
-          },
-        });
-      }
-      if (url.includes('/Configuration?pluginID=')) {
-        return jsonResponse([{ ID: configId }]);
-      }
-      return jsonResponse({
-        DiscordWebhookUrl: null,
-        EnabledEvents: { ReleaseSaved: true },
-      });
-    },
+test('Targets validation errors from PUT render in status banner, expand target card, and keep edits', async () => {
+  const harness = createAppHarness({
+    onConfigPut: () => jsonResponse({
+      ValidationErrors: {
+        'Targets[0].Discord.WebhookUrl': ['The Discord Webhook URL must be a valid HTTPS Discord webhook endpoint.'],
+      },
+    }),
   });
 
   await harness.flush();
 
   const { byId } = harness;
-  byId.get('webhook-url').value = 'http://invalid.example/webhook';
-  byId.get('webhook-url').dispatchEvent({ type: 'input' });
+  assert.equal(byId.get('target-0-editor').classList.contains('hidden'), true);
+  fireInput(byId.get('target-0-webhook'), 'http://invalid.example/webhook');
   byId.get('settings-form').dispatchEvent({ type: 'submit' });
   await harness.flush();
 
   const banner = byId.get('status-banner');
   assert.equal(banner.classList.contains('hidden'), false);
   assert.equal(banner.classList.contains('theme-danger'), true);
-  assert.equal(byId.get('webhook-url').value, 'http://invalid.example/webhook');
+  assert.equal(byId.get('target-0-editor').classList.contains('hidden'), false);
+  assert.equal(byId.get('target-0-webhook').value, 'http://invalid.example/webhook');
+  assert.equal(
+    bannerLines(byId).includes('Targets[0].Discord.WebhookUrl: The Discord Webhook URL must be a valid HTTPS Discord webhook endpoint.'),
+    true,
+  );
 });
 
 test('HTTP 401/403 switches to auth panel and setupIframeAutoResize respects embedding context', async () => {
@@ -728,7 +762,6 @@ test('HTTP 401/403 switches to auth panel and setupIframeAutoResize respects emb
 });
 
 test('saving settings preserves existing Batching configuration in PUT payload', async () => {
-  const configId = '7220f170-c9ef-55b8-ab27-d82ef204acc5';
   const savedPayloads = [];
   const batchingConfig = {
     Enabled: true,
@@ -737,29 +770,21 @@ test('saving settings preserves existing Batching configuration in PUT payload',
     MinimumBatchSize: 3,
   };
 
-  const harness = createHarness({
-    fetchHandler: (url, options) => {
-      if (url.endsWith(`/Configuration/${configId}`) && options.method === 'PUT') {
-        savedPayloads.push(JSON.parse(options.body));
-        return jsonResponse({});
-      }
-      if (url.includes('/Configuration?pluginID=')) {
-        return jsonResponse([{ ID: configId }]);
-      }
-      return jsonResponse({
-        DiscordWebhookUrl: null,
-        InstanceName: 'Initial',
-        EnabledEvents: { ReleaseSaved: true },
-        Batching: batchingConfig,
-      });
+  const harness = createAppHarness({
+    config: defaultConfig({
+      InstanceName: 'Initial',
+      Batching: batchingConfig,
+    }),
+    onConfigPut: body => {
+      savedPayloads.push(body);
+      return jsonResponse({});
     },
   });
 
   await harness.flush();
 
   const { byId } = harness;
-  byId.get('instance-name').value = 'Updated';
-  byId.get('instance-name').dispatchEvent({ type: 'input' });
+  fireInput(byId.get('instance-name'), 'Updated');
   byId.get('settings-form').dispatchEvent({ type: 'submit' });
   await harness.flush();
 
@@ -768,39 +793,35 @@ test('saving settings preserves existing Batching configuration in PUT payload',
   assert.deepEqual(savedPayloads[0].Batching, batchingConfig);
 });
 
-test('saving settings round-trips the ReleaseDeleted and SeriesRemoved EnabledEvents keys', async () => {
-  const configId = '7220f170-c9ef-55b8-ab27-d82ef204acc5';
+test('saving settings round-trips per-target ReleaseDeleted and SeriesRemoved EnabledEvents keys', async () => {
   const savedPayloads = [];
 
-  const harness = createHarness({
-    fetchHandler: (url, options) => {
-      if (url.endsWith(`/Configuration/${configId}`) && options.method === 'PUT') {
-        savedPayloads.push(JSON.parse(options.body));
-        return jsonResponse({});
-      }
-      if (url.includes('/Configuration?pluginID=')) {
-        return jsonResponse([{ ID: configId }]);
-      }
-      return jsonResponse({
-        DiscordWebhookUrl: null,
-        InstanceName: 'Initial',
-        EnabledEvents: { ReleaseSaved: true, ReleaseDeleted: true, SeriesRemoved: true },
-      });
+  const harness = createAppHarness({
+    config: defaultConfig({
+      InstanceName: 'Initial',
+      Targets: [
+        defaultTarget({
+          EnabledEvents: { ReleaseSaved: true, ReleaseDeleted: true, SeriesRemoved: true },
+        }),
+      ],
+    }),
+    onConfigPut: body => {
+      savedPayloads.push(body);
+      return jsonResponse({});
     },
   });
 
   await harness.flush();
 
   const { byId } = harness;
-  byId.get('instance-name').value = 'Updated';
-  byId.get('instance-name').dispatchEvent({ type: 'input' });
+  fireInput(byId.get('instance-name'), 'Updated');
   byId.get('settings-form').dispatchEvent({ type: 'submit' });
   await harness.flush();
 
   assert.equal(savedPayloads.length, 1);
-  assert.equal(savedPayloads[0].EnabledEvents.ReleaseDeleted, true);
-  assert.equal(savedPayloads[0].EnabledEvents.SeriesRemoved, true);
-  assert.equal(savedPayloads[0].EnabledEvents.ReleaseSaved, true);
+  assert.equal(savedPayloads[0].Targets[0].EnabledEvents.ReleaseDeleted, true);
+  assert.equal(savedPayloads[0].Targets[0].EnabledEvents.SeriesRemoved, true);
+  assert.equal(savedPayloads[0].Targets[0].EnabledEvents.ReleaseSaved, true);
 });
 
 test('batching inputs fall back to the 30 / 120 second server defaults when the config omits Batching', async () => {
@@ -897,11 +918,16 @@ test('non-integer batching input blocks the save and shows an inline message', a
   assert.equal(harness.requests.filter(request => request.options.method === 'PUT').length, 0);
 });
 
-// Slice 4: new opt-in event toggles.
-test('ReleaseDeleted and SeriesRemoved toggles render with their labels, load values, and change the saved payload', async () => {
+// Slice 4: new opt-in event toggles per target.
+test('ReleaseDeleted and SeriesRemoved toggles render inside target cards, load values, and change the saved payload', async () => {
   const savedPayloads = [];
-  const config = defaultConfig();
-  config.EnabledEvents = { ReleaseSaved: true, ReleaseDeleted: true, SeriesRemoved: false };
+  const config = defaultConfig({
+    Targets: [
+      defaultTarget({
+        EnabledEvents: { ReleaseSaved: true, ReleaseDeleted: true, SeriesRemoved: false },
+      }),
+    ],
+  });
   const harness = createAppHarness({
     config,
     onConfigPut: body => {
@@ -913,7 +939,9 @@ test('ReleaseDeleted and SeriesRemoved toggles render with their labels, load va
   const { byId } = harness;
 
   const toggleTexts = key => {
-    const label = byId.get('events-list').children.find(child => child.children[1] === byId.get(`evt-${key}`));
+    const checkbox = byId.get(`target-0-evt-${key}`);
+    const eventsList = byId.get('target-0-editor').children[5].children[1];
+    const label = eventsList.children.find(child => child.children[1] === checkbox);
     const [name, description] = label.children[0].children;
     return [name.textContent, description.textContent];
   };
@@ -925,18 +953,19 @@ test('ReleaseDeleted and SeriesRemoved toggles render with their labels, load va
     'Series Removed',
     'Notify when a series is removed from the library.',
   ]);
-  assert.equal(byId.get('evt-ReleaseDeleted').checked, true);
-  assert.equal(byId.get('evt-SeriesRemoved').checked, false);
+  assert.equal(byId.get('target-0-evt-ReleaseDeleted').checked, true);
+  assert.equal(byId.get('target-0-evt-SeriesRemoved').checked, false);
 
-  byId.get('evt-SeriesRemoved').checked = true;
-  byId.get('evt-ReleaseDeleted').checked = false;
-  byId.get('evt-SeriesRemoved').dispatchEvent({ type: 'change' });
+  byId.get('target-0-evt-SeriesRemoved').checked = true;
+  byId.get('target-0-evt-SeriesRemoved').dispatchEvent({ type: 'change' });
+  byId.get('target-0-evt-ReleaseDeleted').checked = false;
+  byId.get('target-0-evt-ReleaseDeleted').dispatchEvent({ type: 'change' });
   assert.equal(byId.get('save-btn').disabled, false);
   byId.get('settings-form').dispatchEvent({ type: 'submit' });
   await harness.flush();
 
-  assert.equal(savedPayloads[0].EnabledEvents.SeriesRemoved, true);
-  assert.equal(savedPayloads[0].EnabledEvents.ReleaseDeleted, false);
+  assert.equal(savedPayloads[0].Targets[0].EnabledEvents.SeriesRemoved, true);
+  assert.equal(savedPayloads[0].Targets[0].EnabledEvents.ReleaseDeleted, false);
 });
 
 function templatesGetRequests(harness, path = TEMPLATES_PATH) {
@@ -1798,13 +1827,13 @@ test('Raw JSON rejects non-boolean ShowPoster, ShowBackdrop and Inline values an
   assert.equal(byId.get('template-field-0-inline').checked, false);
 });
 
-test('Test Webhook with a non-integer batching value shows the validation error and sends no request', async () => {
+test('Test All Targets with a non-integer batching value shows the validation error and sends no request', async () => {
   const harness = createAppHarness();
   await harness.flush();
   const { byId } = harness;
 
   fireInput(byId.get('batching-window'), 'abc');
-  byId.get('test-webhook-btn').click();
+  byId.get('test-all-targets-btn').click();
   await harness.flush();
 
   assert.equal(harness.requests.some(request => request.url.includes('PerformAction')), false);
@@ -1849,7 +1878,294 @@ test('Int32-overflowing batching input is blocked client-side without sending PU
   byId.get('settings-form').dispatchEvent({ type: 'submit' });
   await harness.flush();
 
-  assert.equal(harness.requests.some(request => request.method === 'PUT'), false);
+  assert.equal(harness.requests.some(request => request.options.method === 'PUT'), false);
   assert.equal(byId.get('batching-window-error').textContent, 'Enter a whole number.');
   assert.equal(byId.get('status-banner').classList.contains('theme-danger'), true);
+});
+
+// v2.0 multi-target management & title languages.
+test('empty Targets renders empty-state CTA and Add Target appends an expanded draft with 32-char hex Id and default events', async () => {
+  const savedPayloads = [];
+  const harness = createAppHarness({
+    config: defaultConfig({ Targets: [] }),
+    onConfigPut: body => {
+      savedPayloads.push(body);
+      return jsonResponse({});
+    },
+  });
+  await harness.flush();
+  const { byId } = harness;
+
+  assert.equal(byId.get('targets-empty-state').classList.contains('hidden'), false);
+  assert.equal(byId.get('targets-list').children.length, 0);
+
+  byId.get('empty-add-target-btn').click();
+
+  assert.equal(byId.get('targets-empty-state').classList.contains('hidden'), true);
+  assert.equal(byId.get('targets-list').children.length, 1);
+  assert.equal(byId.get('target-0-editor').classList.contains('hidden'), false);
+  assert.equal(byId.get('target-0-toggle-edit').getAttribute('aria-expanded'), 'true');
+  assert.equal(byId.get('target-0-name').focused, true);
+  assert.equal(byId.get('target-0-evt-ReleaseSaved').checked, true);
+  assert.equal(byId.get('target-0-evt-MappingFailed').checked, true);
+  assert.equal(byId.get('target-0-evt-SeriesAdded').checked, false);
+  assert.equal(byId.get('target-0-evt-VideoFileDetected').checked, false);
+  assert.equal(byId.get('save-btn').disabled, false);
+
+  fireInput(byId.get('target-0-name'), 'Main Channel');
+  byId.get('settings-form').dispatchEvent({ type: 'submit' });
+  await harness.flush();
+
+  assert.equal(savedPayloads.length, 1);
+  const created = savedPayloads[0].Targets[0];
+  assert.match(created.Id, /^[0-9a-f]{32}$/);
+  assert.equal(created.Name, 'Main Channel');
+  assert.equal(created.Type, 'Discord');
+  assert.equal(created.Enabled, true);
+  assert.equal(created.EnabledEvents.ReleaseSaved, true);
+  assert.equal(created.EnabledEvents.MappingFailed, true);
+  assert.equal(created.EnabledEvents.SeriesAdded, false);
+});
+
+test('editing target name, instance override, enabled toggle, and events updates header in place and persists on save', async () => {
+  const savedPayloads = [];
+  const harness = createAppHarness({
+    onConfigPut: body => {
+      savedPayloads.push(body);
+      return jsonResponse({});
+    },
+  });
+  await harness.flush();
+  const { byId } = harness;
+
+  byId.get('target-0-toggle-edit').click();
+  const nameInput = byId.get('target-0-name');
+  fireInput(nameInput, 'Anime Alerts');
+  assert.equal(byId.get('target-0-name'), nameInput);
+  assert.equal(byId.get('target-0-name-text').textContent, 'Anime Alerts');
+
+  fireInput(byId.get('target-0-instance-name'), 'Home NAS');
+  byId.get('target-0-evt-SeriesAdded').checked = true;
+  byId.get('target-0-evt-SeriesAdded').dispatchEvent({ type: 'change' });
+  byId.get('target-0-enabled').checked = false;
+  byId.get('target-0-enabled').dispatchEvent({ type: 'change' });
+
+  const badgeTexts = byId.get('target-0-badges').children.map(node => node.textContent);
+  assert.deepEqual(badgeTexts, ['Discord', '3 / 9 events']);
+
+  byId.get('settings-form').dispatchEvent({ type: 'submit' });
+  await harness.flush();
+
+  assert.equal(savedPayloads.length, 1);
+  assert.equal(savedPayloads[0].Targets[0].Name, 'Anime Alerts');
+  assert.equal(savedPayloads[0].Targets[0].InstanceName, 'Home NAS');
+  assert.equal(savedPayloads[0].Targets[0].Enabled, false);
+  assert.equal(savedPayloads[0].Targets[0].EnabledEvents.SeriesAdded, true);
+});
+
+test('series and episode title language dropdowns populate from metadata, show override badges, and round-trip on save', async () => {
+  const savedPayloads = [];
+  const harness = createAppHarness({
+    config: defaultConfig({
+      Targets: [
+        defaultTarget({
+          SeriesTitleLanguageOverride: 'Romaji',
+          EpisodeTitleLanguageOverride: null,
+        }),
+      ],
+    }),
+    onConfigPut: body => {
+      savedPayloads.push(body);
+      return jsonResponse({});
+    },
+  });
+  await harness.flush();
+  const { byId } = harness;
+
+  const seriesSelect = byId.get('target-0-series-lang');
+  const episodeSelect = byId.get('target-0-episode-lang');
+  assert.deepEqual(
+    seriesSelect.children.map(option => [option.value, option.textContent]),
+    [
+      ['', 'Follow Shoko Server'],
+      ['English', 'English'],
+      ['Romaji', 'Romaji'],
+      ['Japanese', 'Japanese'],
+      ['Main', 'Main (Source Default)'],
+      ['French', 'French'],
+      ['German', 'German'],
+    ],
+  );
+  assert.equal(seriesSelect.value, 'Romaji');
+  assert.equal(episodeSelect.value, '');
+  assert.deepEqual(
+    byId.get('target-0-badges').children.map(node => node.textContent),
+    ['Discord', '2 / 9 events', 'Series: Romaji'],
+  );
+
+  episodeSelect.value = 'English';
+  episodeSelect.dispatchEvent({ type: 'change' });
+  assert.deepEqual(
+    byId.get('target-0-badges').children.map(node => node.textContent),
+    ['Discord', '2 / 9 events', 'Series: Romaji', 'Episode: English'],
+  );
+
+  byId.get('settings-form').dispatchEvent({ type: 'submit' });
+  await harness.flush();
+
+  assert.equal(savedPayloads[0].Targets[0].SeriesTitleLanguageOverride, 'Romaji');
+  assert.equal(savedPayloads[0].Targets[0].EpisodeTitleLanguageOverride, 'English');
+
+  const reloadedSeriesSelect = byId.get('target-0-series-lang');
+  reloadedSeriesSelect.value = '';
+  reloadedSeriesSelect.dispatchEvent({ type: 'change' });
+  byId.get('settings-form').dispatchEvent({ type: 'submit' });
+  await harness.flush();
+
+  assert.equal(savedPayloads[1].Targets[0].SeriesTitleLanguageOverride, null);
+});
+
+test('inline two-step Delete confirmation cancels safely and removes target on confirm', async () => {
+  const savedPayloads = [];
+  const harness = createAppHarness({
+    config: defaultConfig({
+      Targets: [
+        defaultTarget({ Id: '11111111111111111111111111111111', Name: 'Keep Me' }),
+        defaultTarget({ Id: '22222222222222222222222222222222', Name: 'Remove Me' }),
+      ],
+    }),
+    onConfigPut: body => {
+      savedPayloads.push(body);
+      return jsonResponse({});
+    },
+  });
+  await harness.flush();
+  const { byId } = harness;
+
+  assert.equal(byId.get('target-1-delete-confirm').classList.contains('hidden'), true);
+  byId.get('target-1-delete').click();
+  assert.equal(byId.get('target-1-delete-confirm').classList.contains('hidden'), false);
+
+  byId.get('target-1-delete-cancel').click();
+  assert.equal(byId.get('target-1-delete-confirm').classList.contains('hidden'), true);
+  assert.equal(byId.get('targets-list').children.length, 2);
+  assert.equal(byId.get('save-btn').disabled, true);
+
+  byId.get('target-1-delete').click();
+  byId.get('target-1-delete-confirm-btn').click();
+  assert.equal(byId.get('targets-list').children.length, 1);
+  assert.equal(byId.get('target-0-name-text').textContent, 'Keep Me');
+  assert.equal(byId.get('save-btn').disabled, false);
+
+  byId.get('settings-form').dispatchEvent({ type: 'submit' });
+  await harness.flush();
+
+  assert.equal(savedPayloads[0].Targets.length, 1);
+  assert.equal(savedPayloads[0].Targets[0].Id, '11111111111111111111111111111111');
+});
+
+test('per-target Test sends target payload (preserving masked sentinel) and renders inline success and errors', async () => {
+  const sentPayloads = [];
+  const sentinel = '***SECRET-UNCHANGED:xyz789***';
+  let nextResponse = jsonResponse({ Success: true, Message: 'Test notification sent successfully.' });
+
+  const harness = createAppHarness({
+    config: defaultConfig({
+      Targets: [
+        defaultTarget({
+          Id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          Name: 'Primary',
+          SeriesTitleLanguageOverride: 'Romaji',
+          Discord: { WebhookUrl: sentinel },
+        }),
+      ],
+    }),
+    onTargetTestPost: body => {
+      sentPayloads.push(body);
+      return nextResponse;
+    },
+  });
+  await harness.flush();
+  const { byId } = harness;
+
+  byId.get('target-0-test').click();
+  await harness.flush();
+
+  assert.equal(sentPayloads.length, 1);
+  assert.equal(sentPayloads[0].Id, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+  assert.equal(sentPayloads[0].Discord.WebhookUrl, sentinel);
+  assert.equal(sentPayloads[0].SeriesTitleLanguageOverride, 'Romaji');
+  const statusBox = byId.get('target-0-test-status');
+  assert.equal(statusBox.classList.contains('hidden'), false);
+  assert.equal(statusBox.classList.contains('theme-important'), true);
+  assert.equal(statusBox.children[0].textContent, 'Test notification sent successfully.');
+
+  nextResponse = jsonResponse({
+    Errors: { 'Discord.WebhookUrl': ['A Discord Webhook URL is required for an enabled target.'] },
+  }, 400);
+  byId.get('target-0-test').click();
+  await harness.flush();
+
+  assert.equal(statusBox.classList.contains('theme-danger'), true);
+  assert.equal(
+    statusBox.children[0].textContent,
+    'Discord.WebhookUrl: A Discord Webhook URL is required for an enabled target.',
+  );
+
+  nextResponse = jsonResponse({}, 401);
+  byId.get('target-0-test').click();
+  await harness.flush();
+  assert.equal(byId.get('auth-panel').classList.contains('hidden'), false);
+});
+
+test('target Name and inline test message render as literal text without creating child markup', async () => {
+  const attack = '<img src=x onerror=alert(1)>';
+  const harness = createAppHarness({
+    config: defaultConfig({
+      Targets: [defaultTarget({ Name: attack })],
+    }),
+    onTargetTestPost: () => jsonResponse({ Success: true, Message: attack }),
+  });
+  await harness.flush();
+  const { byId } = harness;
+
+  assert.equal(byId.get('target-0-name-text').textContent, attack);
+  assert.equal(byId.get('target-0-name-text').children.length, 0);
+
+  byId.get('target-0-test').click();
+  await harness.flush();
+
+  const statusMsg = byId.get('target-0-test-status').children[0];
+  assert.equal(statusMsg.textContent, attack);
+  assert.equal(statusMsg.children.length, 0);
+});
+
+test('saving a target with a new webhook URL reloads masked config state from the server', async () => {
+  let getCount = 0;
+  const sentinel = '***SECRET-UNCHANGED:reloaded***';
+  const harness = createHarness({
+    fetchHandler: (url, options) => {
+      if (url.includes('/Configuration?pluginID=')) return jsonResponse([{ ID: CONFIG_ID }]);
+      if (url.endsWith('/Plugin/ShokoDenDen/Targets/Metadata')) return jsonResponse(defaultTargetsMetadata());
+      if (url.includes(`/Configuration/${CONFIG_ID}`)) {
+        if (options.method === 'PUT') return jsonResponse({});
+        getCount += 1;
+        return jsonResponse(defaultConfig({
+          Targets: [defaultTarget({ Discord: { WebhookUrl: getCount > 1 ? sentinel : null } })],
+        }));
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    },
+  });
+  await harness.flush();
+  const { byId } = harness;
+
+  fireInput(byId.get('target-0-webhook'), 'https://discord.com/api/webhooks/123456/secret-token');
+  byId.get('settings-form').dispatchEvent({ type: 'submit' });
+  await harness.flush();
+
+  assert.equal(getCount, 2);
+  assert.equal(byId.get('target-0-webhook').value, '');
+  assert.equal(byId.get('target-0-webhook-clear').classList.contains('hidden'), false);
+  assert.equal(byId.get('save-btn').disabled, true);
 });
