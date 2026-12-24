@@ -18,6 +18,24 @@
   "icon_url": "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png",
   "releases": [
     {
+      "version": "2.0.1",
+      "tag": "v2.0.1",
+      "released_at": "2026-12-24T01:40:24.6388975Z",
+      "channel": "Stable",
+      "release_notes": "##  Fixes\r\n\r\n- \uD83C\uDFF7\uFE0F Fixed a timing bug where importing a brand-new series as a batch could send a batched episode card titled \u0060Unknown\u0060 (missing its overview and links) while still showing the series poster. ShokoDenDen now snapshots series and episode data once per match event and refreshes metadata from Shoko Server when the batch flushes.\r\n- \uD83D\uDCE6 Kept episodes that match before Shoko finishes creating the local series record in the same batch via their AniDB anime ID, so the first episode no longer splits off into a separate filename-only card.\r\n- \uD83C\uDFAC Refreshed series and episode metadata on single-episode batch flushes too, switching to the Movie Matched card if the series turns out to be a movie once AniDB finishes syncing.\r\n- \uD83D\uDEE1\uFE0F Logged a warning and sent the snapshotted notification instead of dropping it if Shoko\u0027s database lookup fails during a batch flush (for example, during server shutdown).\r\n\r\n\uD83D\uDD17 **Full Changelog**: https://github.com/r33Cy/ShokoDenDen/compare/v2.0.0...v2.0.1",
+      "dependencies": [],
+      "archives": [
+        {
+          "runtime": "any",
+          "abstraction": "6.0.1",
+          "url": "https://github.com/r33Cy/ShokoDenDen/releases/download/v2.0.1/ShokoDenDen-v2.0.1-any.zip",
+          "checksum": "sha256:601f621f794cc92947bb647e7918813fd1a5aa9176f8af3cd02bb50ea0f9bff0",
+          "packed_size": 1331260,
+          "unpacked_size": 1677559
+        }
+      ]
+    },
+    {
       "version": "2.0.0",
       "tag": "v2.0.0",
       "released_at": "2026-12-24T01:12:52.5288523Z",
