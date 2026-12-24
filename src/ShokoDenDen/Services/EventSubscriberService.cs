@@ -183,13 +183,17 @@ public sealed class EventSubscriberService : IHostedService, IDisposable
                 return;
             }
 
-            var baseTokens = _tokenMapBuilder.BuildForReleaseSaved(e, config.ShokoWebUiBaseUrl);
+            // Snapshot series and episodes once so tokens, artwork, and batch key see a consistent view.
             var series = e.Video?.Series?.FirstOrDefault();
-            var isMovie = series?.Type == AnimeType.Movie;
             var episodeEntities = e.Video?.Episodes?
                 .Where(ep => ep is not null)
                 .ToArray() ?? [];
+            var baseTokens = _tokenMapBuilder.BuildForReleaseSaved(e, config.ShokoWebUiBaseUrl, series, episodeEntities);
+            var isMovie = series?.Type == AnimeType.Movie;
             var singleEpisode = !isMovie && episodeEntities.Length == 1 ? episodeEntities[0] : null;
+            var anidbAnimeId = series?.AnidbAnimeID is > 0
+                ? series.AnidbAnimeID
+                : e.Video?.CrossReferences?.FirstOrDefault(x => x is { AnidbAnimeID: > 0 })?.AnidbAnimeID ?? 0;
 
             var seriesTitles = TitleCandidate.Snapshot(series);
             var episodeTitles = singleEpisode is not null ? TitleCandidate.Snapshot(singleEpisode) : [];
@@ -200,8 +204,8 @@ public sealed class EventSubscriberService : IHostedService, IDisposable
                 : null;
 
             if (config.Batching is { Enabled: true } batchSettings
-                && series is { LocalID: > 0 }
-                && !isMovie)
+                && !isMovie
+                && (series is { LocalID: > 0 } || anidbAnimeId > 0))
             {
                 var episodes = episodeEntities
                     .Select(ep => (ep.Type, ep.EpisodeNumber))
@@ -212,7 +216,7 @@ public sealed class EventSubscriberService : IHostedService, IDisposable
                 baseTokens.TryGetValue("media.quality", out var quality);
 
                 var item = new EpisodeBatchItem(
-                    series.LocalID,
+                    series?.LocalID ?? 0,
                     episodes,
                     fileSizeBytes,
                     releaseGroup,
@@ -223,7 +227,8 @@ public sealed class EventSubscriberService : IHostedService, IDisposable
                     posterImage,
                     seriesBackdropImage,
                     episodeBackdropImage,
-                    e.Video?.LocalID ?? 0);
+                    e.Video?.LocalID ?? 0,
+                    anidbAnimeId);
 
                 _episodeBatcher.Add(item, batchSettings);
                 return;
@@ -264,29 +269,117 @@ public sealed class EventSubscriberService : IHostedService, IDisposable
         video?.ImportedAt is not { } importedAt
         || importedAt >= _timeProvider.GetUtcNow().UtcDateTime - RecentImportWindow;
 
+    private IShokoSeries? TryResolveSeries(int seriesId, int anidbAnimeId)
+    {
+        try
+        {
+            if (seriesId > 0 && _metadataService.GetShokoSeriesByID(seriesId) is { } byId)
+                return byId;
+
+            if (anidbAnimeId > 0)
+                return _metadataService.GetShokoSeriesByAnidbID(anidbAnimeId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Failed to refresh series metadata at batch flush (SeriesId={SeriesId}, AnidbAnimeId={AnidbAnimeId}); using snapshot.",
+                seriesId,
+                anidbAnimeId);
+        }
+
+        return null;
+    }
+
+    private IReadOnlyList<IShokoEpisode> TryResolveEpisodes(int videoId)
+    {
+        if (videoId <= 0)
+            return [];
+
+        try
+        {
+            return _videoService.GetVideoByID(videoId)?.Episodes?
+                .Where(ep => ep is not null)
+                .ToArray() ?? [];
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Failed to refresh episodes at batch flush (VideoId={VideoId}); using snapshot.",
+                videoId);
+            return [];
+        }
+    }
+
     private void OnSingleEpisodeFlushed(EpisodeBatchItem item)
     {
         var (config, targets) = LoadMatchingTargets(c => c.ReleaseSaved);
         if (targets.Count == 0)
             return;
 
-        var template = _templateProvider.GetTemplates().EpisodeMatched;
-        var backdropImage = item.EpisodeBackdropImage ?? item.SeriesBackdropImage;
+        var refreshedSeries = TryResolveSeries(item.SeriesId, item.AnidbAnimeId);
+        var tokens = item.SingleTokens;
+        var seriesTitles = item.SeriesTitles;
+        var episodeTitles = item.EpisodeTitles;
+        var posterImage = item.PosterImage;
+        var seriesBackdropImage = item.SeriesBackdropImage;
+        var episodeBackdropImage = item.EpisodeBackdropImage;
+        var isMovie = false;
+        var applyEpisodeLanguageOverride = true;
+
+        if (refreshedSeries is not null)
+        {
+            var refreshedEpisodes = item.Episodes.Count == 0 ? TryResolveEpisodes(item.VideoId) : [];
+            isMovie = refreshedSeries.Type == AnimeType.Movie;
+            tokens = _tokenMapBuilder.RefreshReleaseTokens(
+                item.SingleTokens,
+                refreshedSeries,
+                refreshedEpisodes,
+                item.VideoId,
+                config.ShokoWebUiBaseUrl);
+
+            var refreshedSeriesTitles = TitleCandidate.Snapshot(refreshedSeries);
+            if (refreshedSeriesTitles.Count > 0)
+                seriesTitles = refreshedSeriesTitles;
+
+            var singleRefreshedEpisode = !isMovie && refreshedEpisodes.Count == 1 ? refreshedEpisodes[0] : null;
+            if (singleRefreshedEpisode is not null)
+            {
+                var refreshedEpisodeTitles = TitleCandidate.Snapshot(singleRefreshedEpisode);
+                if (refreshedEpisodeTitles.Count > 0)
+                    episodeTitles = refreshedEpisodeTitles;
+
+                if (DiscordEmbedFormatter.CanResolveImage(singleRefreshedEpisode.BackdropImage, _imageManager))
+                    episodeBackdropImage = singleRefreshedEpisode.BackdropImage;
+            }
+
+            posterImage = refreshedSeries.PrimaryImage ?? posterImage;
+            seriesBackdropImage = refreshedSeries.BackdropImage ?? seriesBackdropImage;
+            applyEpisodeLanguageOverride = !isMovie && (episodeTitles.Count > 0 || item.Episodes.Count == 1);
+        }
+
+        var templates = _templateProvider.GetTemplates();
+        var template = isMovie ? templates.MovieMatched : templates.EpisodeMatched;
+        var renderedEventType = isMovie
+            ? nameof(NotificationTemplateSet.MovieMatched)
+            : nameof(NotificationTemplateSet.EpisodeMatched);
+        var backdropImage = isMovie ? seriesBackdropImage : episodeBackdropImage ?? seriesBackdropImage;
 
         foreach (var target in targets)
         {
             var notification = RenderTemplatedForTarget(
-                nameof(NotificationTemplateSet.EpisodeMatched),
+                renderedEventType,
                 template,
-                item.SingleTokens,
-                item.SeriesTitles,
-                item.EpisodeTitles,
+                tokens,
+                seriesTitles,
+                episodeTitles,
                 target,
                 config.InstanceName,
                 DiscordEmbedFormatter.ColorGreen,
-                item.PosterImage,
+                posterImage,
                 backdropImage,
-                applyEpisodeLanguageOverride: true);
+                applyEpisodeLanguageOverride);
             _dispatcher.Enqueue(target, notification);
         }
     }
@@ -300,9 +393,35 @@ public sealed class EventSubscriberService : IHostedService, IDisposable
         if (targets.Count == 0)
             return;
 
+        var seriesId = items.LastOrDefault(i => i.SeriesId > 0)?.SeriesId ?? 0;
+        var anidbAnimeId = items.LastOrDefault(i => i.AnidbAnimeId > 0)?.AnidbAnimeId ?? 0;
+        var refreshedSeries = TryResolveSeries(seriesId, anidbAnimeId);
+
+        var enrichedItems = items;
+        if (items.Any(i => i.Episodes.Count == 0 && i.VideoId > 0))
+        {
+            enrichedItems = items
+                .Select(item =>
+                {
+                    if (item.Episodes.Count > 0 || item.VideoId <= 0)
+                        return item;
+
+                    var resolved = TryResolveEpisodes(item.VideoId);
+                    return resolved.Count > 0
+                        ? item with { Episodes = resolved.Select(ep => (ep.Type, ep.EpisodeNumber)).ToArray() }
+                        : item;
+                })
+                .ToArray();
+        }
+
         var template = _templateProvider.GetTemplates().EpisodesBatched;
-        var baseTokens = _tokenMapBuilder.BuildForEpisodesBatched(items, config.ShokoWebUiBaseUrl);
-        var first = items[0];
+        var baseTokens = _tokenMapBuilder.BuildForEpisodesBatched(enrichedItems, config.ShokoWebUiBaseUrl, refreshedSeries);
+        var fallbackItem = items.LastOrDefault(i => !string.IsNullOrWhiteSpace(i.SingleTokens?.GetValueOrDefault("series.title")))
+            ?? items[0];
+        var refreshedTitles = refreshedSeries is not null ? TitleCandidate.Snapshot(refreshedSeries) : [];
+        var seriesTitles = refreshedTitles.Count > 0 ? refreshedTitles : fallbackItem.SeriesTitles;
+        var posterImage = refreshedSeries?.PrimaryImage ?? fallbackItem.PosterImage;
+        var backdropImage = refreshedSeries?.BackdropImage ?? fallbackItem.SeriesBackdropImage;
 
         foreach (var target in targets)
         {
@@ -310,13 +429,13 @@ public sealed class EventSubscriberService : IHostedService, IDisposable
                 nameof(NotificationTemplateSet.EpisodesBatched),
                 template,
                 baseTokens,
-                first.SeriesTitles,
+                seriesTitles,
                 episodeTitles: null,
                 target,
                 config.InstanceName,
                 DiscordEmbedFormatter.ColorGreen,
-                first.PosterImage,
-                first.SeriesBackdropImage,
+                posterImage,
+                backdropImage,
                 applyEpisodeLanguageOverride: false);
             _dispatcher.Enqueue(target, notification);
         }

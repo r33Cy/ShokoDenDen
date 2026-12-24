@@ -19,6 +19,7 @@ namespace ShokoDenDen.Templates;
 /// <param name="SeriesBackdropImage">Series backdrop artwork reference, if available.</param>
 /// <param name="EpisodeBackdropImage">Resolved single-episode backdrop artwork reference, if available.</param>
 /// <param name="VideoId">Optional local Shoko video identifier (<c>IVideo.LocalID</c>) used to avoid double-counting duplicate video items.</param>
+/// <param name="AnidbAnimeId">Optional AniDB anime identifier used to group episodes before a local <c>IShokoSeries</c> record exists.</param>
 public sealed record EpisodeBatchItem(
     int SeriesId,
     IReadOnlyList<(EpisodeType Type, int Number)> Episodes,
@@ -31,8 +32,11 @@ public sealed record EpisodeBatchItem(
     IImage? PosterImage,
     IImage? SeriesBackdropImage,
     IImage? EpisodeBackdropImage,
-    int VideoId = 0) : IBatchItem
+    int VideoId = 0,
+    int AnidbAnimeId = 0) : IBatchItem
 {
     /// <inheritdoc />
-    public string BatchKey => SeriesId.ToString(CultureInfo.InvariantCulture);
+    public string BatchKey => AnidbAnimeId > 0
+        ? $"anidb:{AnidbAnimeId.ToString(CultureInfo.InvariantCulture)}"
+        : SeriesId.ToString(CultureInfo.InvariantCulture);
 }

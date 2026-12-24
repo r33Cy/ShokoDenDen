@@ -1096,6 +1096,229 @@ public class EventSubscriberServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ReleaseSaved_WhenFirstEpisodeArrivesBeforeSeriesExists_BatchesBothWithRefreshedMetadata()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching.Enabled = true;
+        config.Batching.WindowSeconds = 15;
+        config.Batching.MaxWaitSeconds = 60;
+        config.Batching.MinimumBatchSize = 2;
+
+        var imageManager = StubImageManager(new Dictionary<MetadataSource, string?>
+        {
+            [MetadataSource.AniDB] = "https://cdn.anidb.net/images/main/{0}",
+        });
+        var (videoProxy, releaseProxy, metadataProxy, httpHandler, _, _, service) =
+            CreateHarness(() => config, imageManager: imageManager, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var poster = StubWith<IImage>(new Dictionary<string, object?>
+            {
+                [nameof(IImage.Source)] = MetadataSource.AniDB,
+                [nameof(IImage.ResourceID)] = "777.jpg",
+                [nameof(IImage.IsAvailable)] = false,
+            });
+            var series = StubWith<IShokoSeries>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoSeries.LocalID)] = 55,
+                [nameof(IShokoSeries.AnidbAnimeID)] = 777,
+                [nameof(IShokoSeries.Title)] = "Fool Night",
+                [nameof(IShokoSeries.Type)] = AnimeType.TV,
+                [nameof(IShokoSeries.PreferredOverview)] = StubWith<IText>(new Dictionary<string, object?>
+                {
+                    [nameof(IText.Value)] = "A city buried under clouds.",
+                }),
+                [nameof(IShokoSeries.PrimaryImage)] = poster,
+            });
+            var ep1 = StubWith<IShokoEpisode>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoEpisode.LocalID)] = 1001,
+                [nameof(IShokoEpisode.Type)] = EpisodeType.Episode,
+                [nameof(IShokoEpisode.EpisodeNumber)] = 1,
+                [nameof(IShokoEpisode.Title)] = "Red Spider Lily",
+            });
+            var ep2 = StubWith<IShokoEpisode>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoEpisode.LocalID)] = 1002,
+                [nameof(IShokoEpisode.Type)] = EpisodeType.Episode,
+                [nameof(IShokoEpisode.EpisodeNumber)] = 2,
+                [nameof(IShokoEpisode.Title)] = "Sapphire Berry",
+            });
+            var xref = StubWith<IVideoCrossReference>(new Dictionary<string, object?>
+            {
+                [nameof(IVideoCrossReference.AnidbAnimeID)] = 777,
+            });
+            var video1BeforeSeries = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.LocalID)] = 101,
+                [nameof(IVideo.EarliestKnownName)] = "Fool.Night.S01E01.mkv",
+                [nameof(IVideo.Size)] = 1_100_000_000L,
+                [nameof(IVideo.CrossReferences)] = new IVideoCrossReference[] { xref },
+            });
+            var video1AfterSeries = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.LocalID)] = 101,
+                [nameof(IVideo.Episodes)] = new IShokoEpisode[] { ep1 },
+            });
+            var video2 = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.LocalID)] = 102,
+                [nameof(IVideo.EarliestKnownName)] = "Fool.Night.S01E02.mkv",
+                [nameof(IVideo.Size)] = 1_100_000_000L,
+                [nameof(IVideo.Series)] = new IShokoSeries[] { series },
+                [nameof(IVideo.Episodes)] = new IShokoEpisode[] { ep2 },
+            });
+
+            metadataProxy.MethodHandlers[nameof(IMetadataService.GetShokoSeriesByID)] =
+                args => args is [55] ? series : null;
+            videoProxy.MethodHandlers[nameof(IVideoService.GetVideoByID)] =
+                args => args is [101] ? video1AfterSeries : args is [102] ? video2 : null;
+
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = video1BeforeSeries,
+                ReleaseInfo = ManualRelease(),
+            });
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = video2,
+                ReleaseInfo = ManualRelease(),
+            });
+
+            Assert.Empty(httpHandler.Deliveries);
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var delivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("Fool Night", delivery.Title);
+            Assert.Equal("2 Episodes Matched", delivery.Description);
+            Assert.Equal("E01\u2013E02", delivery.Fields?["Episodes"]);
+            Assert.Equal("A city buried under clouds.", delivery.Fields?["Overview"]);
+            Assert.Equal("[AniDB](https://anidb.net/anime/777)", delivery.Fields?["Links"]);
+            Assert.Equal("https://cdn.anidb.net/images/main/777.jpg", delivery.ThumbnailUrl);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ReleaseSaved_WhenSingleEpisodeMovieSeriesResolvesAtFlush_RendersMovieMatched()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching.Enabled = true;
+        config.Batching.WindowSeconds = 15;
+        config.Batching.MaxWaitSeconds = 60;
+        config.Batching.MinimumBatchSize = 2;
+
+        var (_, releaseProxy, metadataProxy, httpHandler, _, _, service) =
+            CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var movieSeries = StubWith<IShokoSeries>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoSeries.LocalID)] = 66,
+                [nameof(IShokoSeries.AnidbAnimeID)] = 888,
+                [nameof(IShokoSeries.Title)] = "Akira",
+                [nameof(IShokoSeries.Type)] = AnimeType.Movie,
+            });
+            var xref = StubWith<IVideoCrossReference>(new Dictionary<string, object?>
+            {
+                [nameof(IVideoCrossReference.AnidbAnimeID)] = 888,
+            });
+            var videoBeforeSeries = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.LocalID)] = 201,
+                [nameof(IVideo.EarliestKnownName)] = "Akira.1988.mkv",
+                [nameof(IVideo.CrossReferences)] = new IVideoCrossReference[] { xref },
+            });
+
+            metadataProxy.MethodHandlers[nameof(IMetadataService.GetShokoSeriesByAnidbID)] =
+                args => args is [888] ? movieSeries : null;
+
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = videoBeforeSeries,
+                ReleaseInfo = ManualRelease(),
+            });
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var delivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Equal("Movie Matched", delivery.Description);
+            Assert.Equal("Akira", delivery.Title);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ReleaseSaved_WhenFlushSeriesLookupThrows_LogsWarningAndDeliversSnapshot()
+    {
+        var fakeTime = new FakeTimeProvider();
+        var config = AllEventsEnabledConfig();
+        config.Batching.Enabled = true;
+        config.Batching.WindowSeconds = 15;
+        config.Batching.MaxWaitSeconds = 60;
+        config.Batching.MinimumBatchSize = 2;
+
+        var (_, releaseProxy, metadataProxy, httpHandler, logger, _, service) =
+            CreateHarness(() => config, timeProvider: fakeTime);
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var series = StubWith<IShokoSeries>(new Dictionary<string, object?>
+            {
+                [nameof(IShokoSeries.LocalID)] = 42,
+                [nameof(IShokoSeries.AnidbAnimeID)] = 17617,
+                [nameof(IShokoSeries.Title)] = "Frieren",
+                [nameof(IShokoSeries.Type)] = AnimeType.TV,
+            });
+            var video = StubWith<IVideo>(new Dictionary<string, object?>
+            {
+                [nameof(IVideo.LocalID)] = 301,
+                [nameof(IVideo.Series)] = new IShokoSeries[] { series },
+            });
+
+            metadataProxy.MethodHandlers[nameof(IMetadataService.GetShokoSeriesByID)] =
+                _ => throw new InvalidOperationException("Database is closing");
+
+            releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), new VideoReleaseSavedEventArgs
+            {
+                Video = video,
+                ReleaseInfo = ManualRelease(),
+            });
+
+            fakeTime.Advance(TimeSpan.FromSeconds(15));
+            await httpHandler.WaitForRequestCountAsync(1);
+
+            var delivery = Assert.Single(httpHandler.Deliveries);
+            Assert.Contains("Frieren", delivery.Title, StringComparison.Ordinal);
+            Assert.Contains(logger.Entries, entry =>
+                entry.Level == LogLevel.Warning &&
+                entry.Message.Contains("Failed to refresh series metadata", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+            service.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task StopAsync_WhenBatchingEnabled_FlushesPendingBatchBeforeShutdown()
     {
         var fakeTime = new FakeTimeProvider();
@@ -2604,6 +2827,8 @@ public class EventSubscriberServiceTests : IDisposable
     {
         private readonly Dictionary<string, Delegate?> _handlers = new();
 
+        public Dictionary<string, Func<object?[]?, object?>> MethodHandlers { get; } = new(StringComparer.Ordinal);
+
         public bool HasSubscribers(string eventName) =>
             _handlers.TryGetValue(eventName, out var handler) && handler is not null;
 
@@ -2615,7 +2840,13 @@ public class EventSubscriberServiceTests : IDisposable
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            if (targetMethod is null || args is not [Delegate del])
+            if (targetMethod is null)
+                return null;
+
+            if (MethodHandlers.TryGetValue(targetMethod.Name, out var methodHandler))
+                return methodHandler(args);
+
+            if (args is not [Delegate del])
                 return null;
 
             if (targetMethod.Name.StartsWith("add_", StringComparison.Ordinal))

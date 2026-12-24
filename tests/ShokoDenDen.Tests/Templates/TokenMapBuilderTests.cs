@@ -985,6 +985,70 @@ public class TokenMapBuilderTests
     }
 
     [Fact]
+    public void BuildForEpisodesBatched_WhenFirstItemMissingSeriesTokens_UsesLatestPopulatedItem()
+    {
+        var builder = new TokenMapBuilder();
+        var sparseTokens = new Dictionary<string, string?>
+        {
+            ["file.name"] = "Fool.Night.S01E01.mkv",
+        };
+        var populatedTokens = new Dictionary<string, string?>
+        {
+            ["series.title"] = "Fool Night",
+            ["series.year"] = "2026",
+            ["series.overview"] = "A world without sunlight.",
+            ["link.anidb"] = "[AniDB](https://anidb.net/anime/777)",
+            ["links"] = "[AniDB](https://anidb.net/anime/777)",
+        };
+
+        var items = new List<EpisodeBatchItem>
+        {
+            new(0, [(EpisodeType.Episode, 1)], 1_100_000_000L, "VARYG", "WEB-1080p", [], [], sparseTokens, null, null, null, VideoId: 101, AnidbAnimeId: 777),
+            new(55, [(EpisodeType.Episode, 2)], 1_100_000_000L, "VARYG", "WEB-1080p", [], [], populatedTokens, null, null, null, VideoId: 102, AnidbAnimeId: 777),
+        };
+
+        var tokens = builder.BuildForEpisodesBatched(items);
+
+        Assert.Equal("Fool Night (2026)", tokens["embed.title"]);
+        Assert.Equal("2 Episodes Matched", tokens["embed.status"]);
+        Assert.Equal("E01\u2013E02", tokens["batch.episodes"]);
+        Assert.Equal("A world without sunlight.", tokens["series.overview"]);
+        Assert.Equal("[AniDB](https://anidb.net/anime/777)", tokens["links"]);
+    }
+
+    [Fact]
+    public void BuildForEpisodesBatched_WhenRefreshedSeriesProvided_PrefersRefreshedSeriesMetadataAndUrl()
+    {
+        var webUi = CreateWebUiService("/webui", new Dictionary<WebUILinkType, string>
+        {
+            [WebUILinkType.Series] = "/collection/series/{seriesID}",
+        });
+        var builder = new TokenMapBuilder(webUiService: webUi);
+        var refreshedSeries = Stub<IShokoSeries>(new Dictionary<string, object?>
+        {
+            [nameof(IShokoSeries.LocalID)] = 55,
+            [nameof(IShokoSeries.AnidbAnimeID)] = 777,
+            [nameof(IShokoSeries.Title)] = "Fool Night",
+            [nameof(IShokoSeries.Type)] = AnimeType.TV,
+            [nameof(IShokoSeries.AirDate)] = new PartialDateOnly(2026, 4, 1),
+            [nameof(IShokoSeries.PreferredOverview)] = CreateText("Fresh overview after AniDB sync."),
+        });
+
+        var items = new List<EpisodeBatchItem>
+        {
+            new(0, [(EpisodeType.Episode, 1)], 500_000_000L, "VARYG", "WEB-1080p", [], [], new Dictionary<string, string?>(), null, null, null, VideoId: 101, AnidbAnimeId: 777),
+            new(0, [(EpisodeType.Episode, 2)], 500_000_000L, "VARYG", "WEB-1080p", [], [], new Dictionary<string, string?> { ["series.title"] = "Stale Title" }, null, null, null, VideoId: 102, AnidbAnimeId: 777),
+        };
+
+        var tokens = builder.BuildForEpisodesBatched(items, "https://shoko.example.com", refreshedSeries);
+
+        Assert.Equal("Fool Night (2026)", tokens["embed.title"]);
+        Assert.Equal("Fresh overview after AniDB sync.", tokens["series.overview"]);
+        Assert.Equal("[AniDB](https://anidb.net/anime/777)", tokens["links"]);
+        Assert.Equal("https://shoko.example.com/webui/collection/series/55", tokens["embed.url"]);
+    }
+
+    [Fact]
     public void FormatOverview_SurrogatePairAtTruncationBoundary_DoesNotSplitEmoji()
     {
         // 296 ASCII chars + 2-char emoji ("🔥" at indices 296..297) + 4 more chars = 302 chars, no spaces.

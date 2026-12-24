@@ -107,17 +107,63 @@ public sealed partial class TokenMapBuilder
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        var tokens = new Dictionary<string, string?>(StringComparer.Ordinal);
         var video = args.Video;
-        var releaseInfo = args.ReleaseInfo;
         var series = video?.Series?.FirstOrDefault();
         var episodes = video?.Episodes?.Where(e => e is not null).ToList() ?? [];
-        var singleEpisode = episodes.Count == 1 ? episodes[0] : null;
-        var isMovie = series?.Type == AnimeType.Movie;
+        return BuildForReleaseSaved(args, shokoWebUiBaseUrl, series, episodes);
+    }
 
+    internal IReadOnlyDictionary<string, string?> BuildForReleaseSaved(
+        VideoReleaseSavedEventArgs args,
+        string? shokoWebUiBaseUrl,
+        IShokoSeries? series,
+        IReadOnlyList<IShokoEpisode> episodes)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(episodes);
+
+        var tokens = new Dictionary<string, string?>(StringComparer.Ordinal);
         PopulateSeriesTokens(tokens, series);
         PopulateEpisodeTokens(tokens, episodes);
-        PopulateMediaAndFileTokens(tokens, video, releaseInfo);
+        PopulateMediaAndFileTokens(tokens, args.Video, args.ReleaseInfo);
+        PopulateReleaseSummaryTokens(tokens, series, episodes, args.Video?.LocalID, shokoWebUiBaseUrl, preserveExistingUrl: false);
+        return tokens;
+    }
+
+    internal IReadOnlyDictionary<string, string?> RefreshReleaseTokens(
+        IReadOnlyDictionary<string, string?> existingTokens,
+        IShokoSeries series,
+        IReadOnlyList<IShokoEpisode> episodes,
+        int videoId,
+        string? shokoWebUiBaseUrl)
+    {
+        ArgumentNullException.ThrowIfNull(existingTokens);
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(episodes);
+
+        var tokens = new Dictionary<string, string?>(existingTokens, StringComparer.Ordinal);
+        PopulateSeriesTokens(tokens, series);
+        if (episodes.Count > 0)
+            PopulateEpisodeTokens(tokens, episodes);
+
+        var preserveExistingUrl = episodes.Count == 0
+            && series.Type != AnimeType.Movie
+            && !string.IsNullOrWhiteSpace(existingTokens.GetValueOrDefault("series.title"))
+            && !string.IsNullOrWhiteSpace(existingTokens.GetValueOrDefault("embed.url"));
+        PopulateReleaseSummaryTokens(tokens, series, episodes, videoId > 0 ? videoId : null, shokoWebUiBaseUrl, preserveExistingUrl);
+        return tokens;
+    }
+
+    private void PopulateReleaseSummaryTokens(
+        Dictionary<string, string?> tokens,
+        IShokoSeries? series,
+        IReadOnlyList<IShokoEpisode> episodes,
+        int? videoId,
+        string? shokoWebUiBaseUrl,
+        bool preserveExistingUrl)
+    {
+        var singleEpisode = episodes.Count == 1 ? episodes[0] : null;
+        var isMovie = series?.Type == AnimeType.Movie;
 
         var seriesTitle = tokens.GetValueOrDefault("series.title");
         var seriesYear = tokens.GetValueOrDefault("series.year");
@@ -141,6 +187,9 @@ public sealed partial class TokenMapBuilder
             tokens["embed.status"] = "Episode Matched";
         }
 
+        if (preserveExistingUrl)
+            return;
+
         var linkOrder = !isMovie && singleEpisode is not null ? SingleEpisodeLinkOrder : SeriesOrMovieLinkOrder;
         SetIfNotEmpty(
             tokens,
@@ -150,9 +199,7 @@ public sealed partial class TokenMapBuilder
                 linkOrder,
                 series?.LocalID,
                 singleEpisode?.LocalID,
-                video?.LocalID));
-
-        return tokens;
+                videoId));
     }
 
     /// <summary>
@@ -165,26 +212,46 @@ public sealed partial class TokenMapBuilder
     /// <exception cref="ArgumentException"><paramref name="items"/> is empty.</exception>
     public IReadOnlyDictionary<string, string?> BuildForEpisodesBatched(
         IReadOnlyList<EpisodeBatchItem> items,
-        string? shokoWebUiBaseUrl = null)
+        string? shokoWebUiBaseUrl = null) =>
+        BuildForEpisodesBatched(items, shokoWebUiBaseUrl, refreshedSeries: null);
+
+    internal IReadOnlyDictionary<string, string?> BuildForEpisodesBatched(
+        IReadOnlyList<EpisodeBatchItem> items,
+        string? shokoWebUiBaseUrl,
+        IShokoSeries? refreshedSeries)
     {
         ArgumentNullException.ThrowIfNull(items);
         if (items.Count == 0)
             throw new ArgumentException("Batch must contain at least one episode item.", nameof(items));
 
-        var first = items[0];
         var tokens = new Dictionary<string, string?>(StringComparer.Ordinal);
-        if (first.SingleTokens is not null)
+        int seriesIdForUrl;
+        if (refreshedSeries is not null)
         {
-            foreach (var (key, value) in first.SingleTokens)
+            PopulateSeriesTokens(tokens, refreshedSeries);
+            seriesIdForUrl = refreshedSeries.LocalID > 0
+                ? refreshedSeries.LocalID
+                : items.LastOrDefault(i => i.SeriesId > 0)?.SeriesId ?? items[0].SeriesId;
+        }
+        else
+        {
+            var seriesSource = items.LastOrDefault(i => !string.IsNullOrWhiteSpace(i.SingleTokens?.GetValueOrDefault("series.title")))
+                ?? items[0];
+            if (seriesSource.SingleTokens is not null)
             {
-                if ((key.StartsWith("series.", StringComparison.Ordinal)
-                        || key.StartsWith("link.", StringComparison.Ordinal)
-                        || string.Equals(key, "links", StringComparison.Ordinal))
-                    && !string.IsNullOrWhiteSpace(value))
+                foreach (var (key, value) in seriesSource.SingleTokens)
                 {
-                    tokens[key] = value;
+                    if ((key.StartsWith("series.", StringComparison.Ordinal)
+                            || key.StartsWith("link.", StringComparison.Ordinal)
+                            || string.Equals(key, "links", StringComparison.Ordinal))
+                        && !string.IsNullOrWhiteSpace(value))
+                    {
+                        tokens[key] = value;
+                    }
                 }
             }
+
+            seriesIdForUrl = seriesSource.SeriesId > 0 ? seriesSource.SeriesId : items[0].SeriesId;
         }
 
         var distinctEpisodes = items
@@ -227,7 +294,7 @@ public sealed partial class TokenMapBuilder
         SetIfNotEmpty(
             tokens,
             "embed.url",
-            BuildWebUiUrl(shokoWebUiBaseUrl, SeriesAddedLinkOrder, first.SeriesId, null, null));
+            BuildWebUiUrl(shokoWebUiBaseUrl, SeriesAddedLinkOrder, seriesIdForUrl > 0 ? seriesIdForUrl : null, null, null));
 
         return tokens;
     }
