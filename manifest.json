@@ -9,6 +9,7 @@
   "tags": [
     "application-registration",
     "service-registration",
+    "hosted-service",
     "discord",
     "webhook",
     "notifications"
@@ -16,6 +17,24 @@
   "thumbnail_url": "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png",
   "icon_url": "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png",
   "releases": [
+    {
+      "version": "2.0.0",
+      "tag": "v2.0.0",
+      "released_at": "2026-12-24T01:12:52.5288523Z",
+      "channel": "Stable",
+      "release_notes": "ShokoDenDen v2.0.0 adds multi-target notification routing, per-target title language overrides, isolated delivery queues, and an updated embedded settings UI, with automatic\r\nmigration from v1.x configurations.\r\n\r\n### \u2728 Highlights\r\n\r\n- \uD83C\uDFAF **Multi-target notifications**: Route Shoko Server events to multiple Discord webhooks at once. Each target has its own name, enabled toggle, event subscriptions, and optional instance name override.\r\n- \uD83C\uDF10 **Per-target title language overrides**: Choose independent Series and Episode title languages for each target (for example, English in one channel and Romaji or Japanese in another) while keeping other targets on Shoko Server\u0027s default title settings.\r\n- \uD83D\uDDA5\uFE0F **Updated Settings UI \u0026 per-target testing**: Add, expand, edit, and delete targets from the embedded Settings page. Test any target inline (including unsaved edits) or run **Test All Targets** from the card header to check every enabled webhook in parallel.\r\n- \u26A1 **Isolated per-target delivery lanes**: Each target delivers through its own bounded FIFO queue, so a slow, rate-limited, or failing webhook will not delay alerts for other targets.\r\n- \uD83D\uDD04 **Automatic v1.x migration**: Existing v1.x settings (webhook URL and enabled events) migrate automatically into a \u0060Default Discord\u0060 target on first load.\r\n\r\n### \uD83D\uDD27 Improvements \u0026 Fixes\r\n\r\n- \uD83E\uDDF9 Removed the redundant default \u0060\u0022ShokoDenDen\u0022\u0060 embed footer so notifications show a clean timestamp by default while keeping custom template footers working.\r\n- \uD83D\uDEE1\uFE0F Fixed native Shoko Server settings UI compatibility by adding \u0060[Key]\u0060 to target IDs and hiding the internal \u0060SchemaVersion\u0060 field.\r\n- \uD83D\uDEA6 Skipped enabled targets with blank IDs or invalid/missing webhook URLs before batching and queueing so they do not open delivery lanes or log misleading queue-full warnings.\r\n- \u2702\uFE0F Trimmed padded provider types during delivery, normalised null template field entries, and made live preview truncation surrogate-pair safe for emoji and supplementary characters.\r\n- \uD83D\uDD12 Kept the unsaved-changes badge hidden behind the API key prompt after a 401/403 response.\r\n- \uD83E\uDDE9 Introduced the platform-agnostic \u0060INotificationProvider\u0060 seam to prepare for future notification platforms beyond Discord.",
+      "dependencies": [],
+      "archives": [
+        {
+          "runtime": "any",
+          "abstraction": "6.0.1",
+          "url": "https://github.com/r33Cy/ShokoDenDen/releases/download/v2.0.0/ShokoDenDen-v2.0.0-any.zip",
+          "checksum": "sha256:d1801dbc2c524b022baaa632acd260bd350734bea7b759d1354d325fc3ae9597",
+          "packed_size": 1328109,
+          "unpacked_size": 1671018
+        }
+      ]
+    },
     {
       "version": "1.1.2",
       "tag": "v1.1.2",
