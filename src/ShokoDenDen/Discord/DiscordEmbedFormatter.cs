@@ -18,7 +18,6 @@ namespace ShokoDenDen.Discord;
 /// </summary>
 public static class DiscordEmbedFormatter
 {
-    private const string DefaultInstanceName = "ShokoDenDen";
     internal const string DefaultAuthorIconUrl = "https://raw.githubusercontent.com/r33Cy/ShokoDenDen/main/assets/logo.png";
 
     /// <summary>
@@ -313,7 +312,7 @@ public static class DiscordEmbedFormatter
             TemplateRenderer.MaxAuthorNameLength,
             ref remaining);
         var footerText = TemplateRenderer.TakeFromBudget(
-            string.IsNullOrWhiteSpace(notification.FooterText) ? DefaultInstanceName : notification.FooterText.Trim(),
+            string.IsNullOrWhiteSpace(notification.FooterText) ? null : notification.FooterText.Trim(),
             TemplateRenderer.MaxFooterTextLength,
             ref remaining);
         var description = TemplateRenderer.TakeFromBudget(
@@ -485,7 +484,6 @@ public static class DiscordEmbedFormatter
             Title = title,
             Color = color,
             AuthorName = RenderedNotification.ResolveAuthorName(instanceName),
-            FooterText = DefaultInstanceName,
             Timestamp = DateTimeOffset.UtcNow,
             Fields = fields,
             Tokens = tokens ?? new Dictionary<string, string?>(StringComparer.Ordinal),

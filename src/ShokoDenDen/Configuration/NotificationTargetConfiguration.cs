@@ -13,6 +13,7 @@ public sealed class NotificationTargetConfiguration
     /// <summary>
     /// Stable identifier for this target (32-character lowercase hexadecimal GUID by default).
     /// </summary>
+    [Key]
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
     /// <summary>

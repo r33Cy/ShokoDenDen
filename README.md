@@ -147,6 +147,10 @@ Fresh `v2.0` installs start with an empty `Targets` list. Select **+ Add Target*
 - Enabled Events picks which of the 9 Shoko events are sent to that target.
 - Test sends a sample Episode Matched card for that target using its title language overrides and instance name, whether the target is already saved or still an unsaved draft. Test All Targets sends a test card to every enabled target at once.
 
+| Notification Targets | Editing a target |
+| --- | --- |
+| ![Notification Targets list in ShokoDenDen](assets/samples/notification-targets.png) | ![Editing a notification target in ShokoDenDen](assets/samples/notification-targets-edit-target.png) |
+
 ### 🔁 Upgrading from `v1.x`
 
 ShokoDenDen migrates `v1.x` configuration files automatically when Shoko Server loads them. If your old file had a non-empty `DiscordWebhookUrl`, it becomes an enabled `Default Discord` target carrying over your previous `EnabledEvents`. If the old webhook URL was blank, `Targets` starts empty.

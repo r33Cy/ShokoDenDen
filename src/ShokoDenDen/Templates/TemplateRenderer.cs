@@ -32,7 +32,7 @@ public static partial class TemplateRenderer
     /// <param name="tokens">Token dictionary mapping token names (without braces) to string values.</param>
     /// <param name="fallbackColor">Fallback RGB integer colour when the template colour is empty or unparseable.</param>
     /// <param name="authorName">Optional author header text (defaults to <see cref="RenderedNotification.DefaultInstanceName"/>).</param>
-    /// <param name="footerText">Optional footer text (defaults to <see cref="RenderedNotification.DefaultInstanceName"/>).</param>
+    /// <param name="footerText">Optional footer text (omitted by default).</param>
     /// <param name="posterImage">Optional lazy poster artwork reference.</param>
     /// <param name="backdropImage">Optional lazy backdrop artwork reference.</param>
     /// <param name="timestamp">Optional UTC timestamp (defaults to <see cref="DateTimeOffset.UtcNow"/>).</param>
@@ -84,7 +84,7 @@ public static partial class TemplateRenderer
             Url = NonEmptyOrNull(tokens.GetValueOrDefault("embed.url")),
             Color = ParseColor(template.Color) ?? fallbackColor,
             AuthorName = RenderedNotification.ResolveAuthorName(authorName),
-            FooterText = NonEmptyOrNull(footerText) ?? RenderedNotification.DefaultInstanceName,
+            FooterText = NonEmptyOrNull(footerText),
             Timestamp = timestamp ?? DateTimeOffset.UtcNow,
             Fields = fields,
             PosterImage = template.ShowPoster ? posterImage : null,

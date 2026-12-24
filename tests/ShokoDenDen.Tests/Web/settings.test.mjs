@@ -1357,7 +1357,7 @@ test('preview omits fields whose tokens are all empty, keeps static fields, and 
 
   assert.equal(byId.get('preview-author').textContent, 'Home Shoko');
   assert.equal(byId.get('preview-description').textContent, 'Episode Matched');
-  assert.equal(byId.get('preview-footer').textContent, 'ShokoDenDen');
+  assert.equal(byId.get('preview-footer').textContent, 'Today at 12:00 PM');
   assert.equal(byId.get('preview-poster').textContent, 'Poster');
   assert.equal(byId.get('preview-backdrop').textContent, 'Backdrop');
 

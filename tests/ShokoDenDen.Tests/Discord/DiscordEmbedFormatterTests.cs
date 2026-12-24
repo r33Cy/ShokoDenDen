@@ -39,7 +39,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal(0x5865F2, embed.Color);
         Assert.Equal("ShokoDenDen", embed.Author?.Name);
         Assert.Equal(DiscordEmbedFormatter.DefaultAuthorIconUrl, embed.Author?.IconUrl);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
+        Assert.Null(embed.Footer);
         AssertField(embed, "File", "episode01.mkv");
         AssertField(embed, "Path", args.RelativePath);
         AssertField(embed, "Folder", "Anime Drop", expectedInline: true);
@@ -76,7 +76,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("Video File Hashed", embed.Title);
         Assert.Equal(0x5865F2, embed.Color);
         Assert.Equal("Custom Node", embed.Author?.Name);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
+        Assert.Null(embed.Footer);
         AssertField(embed, "File", "hashed-ep.mkv");
         AssertField(embed, "Size", "500 MB", expectedInline: true);
         AssertField(embed, "ED2K", "11223344AABBCCDD", expectedInline: true);
@@ -109,7 +109,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("Video File Relocated", embed.Title);
         Assert.Equal(0xFEE75C, embed.Color);
         Assert.Equal("ShokoDenDen", embed.Author?.Name);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
+        Assert.Null(embed.Footer);
         AssertField(embed, "From", args.PreviousRelativePath);
         AssertField(embed, "To", args.RelativePath);
     }
@@ -133,7 +133,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("Video File Deleted", embed.Title);
         Assert.Equal(0xED4245, embed.Color);
         Assert.Equal("ShokoDenDen", embed.Author?.Name);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
+        Assert.Null(embed.Footer);
         AssertField(embed, "File", "deleted-ep.mkv");
         AssertField(embed, "Path", args.RelativePath);
     }
@@ -268,7 +268,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal(0x57F287, embed.Color);
         Assert.Equal("ShokoDenDen", embed.Author?.Name);
         Assert.Equal(DiscordEmbedFormatter.DefaultAuthorIconUrl, embed.Author?.IconUrl);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
+        Assert.Null(embed.Footer);
         Assert.NotNull(embed.Timestamp);
         Assert.InRange(embed.Timestamp!.Value, before, after);
         Assert.Equal("attachment://poster.png", embed.Thumbnail?.Url);
@@ -461,7 +461,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("Series Added", embed.Description);
         Assert.Equal(0x57F287, embed.Color);
         Assert.Equal("Custom Shoko", embed.Author?.Name);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
+        Assert.Null(embed.Footer);
         Assert.Equal("attachment://poster.jpg", embed.Thumbnail?.Url);
         Assert.Equal("attachment://backdrop.png", embed.Image?.Url);
         AssertField(embed, "Overview", "Adventurers cook monsters.");
@@ -493,7 +493,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("Manual interaction needed", embed.Description);
         Assert.Equal(0xE67E22, embed.Color);
         Assert.Equal("ShokoDenDen", embed.Author?.Name);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
+        Assert.Null(embed.Footer);
         Assert.Null(embed.Thumbnail);
         Assert.Null(embed.Image);
         Assert.Empty(envelope.Attachments);
@@ -564,7 +564,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal("Episode Matched", embed.Description);
         Assert.Equal(0x3498DB, embed.Color);
         Assert.Equal("Test Instance", embed.Author?.Name);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
+        Assert.Null(embed.Footer);
         Assert.NotNull(embed.Timestamp);
         Assert.Null(embed.Thumbnail);
         Assert.Null(embed.Image);
@@ -765,7 +765,7 @@ public class DiscordEmbedFormatterTests
         Assert.Equal(expectedTitle, embed.Title);
         Assert.Equal(expectedColour, embed.Color);
         Assert.Equal("Custom Node", embed.Author?.Name);
-        Assert.Equal("ShokoDenDen", embed.Footer?.Text);
+        Assert.Null(embed.Footer);
     }
 
     [Fact]

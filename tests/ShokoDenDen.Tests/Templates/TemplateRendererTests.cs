@@ -41,7 +41,6 @@ public class TemplateRendererTests
             tokens,
             fallbackColor: 0x5865F2,
             authorName: "Living Room Shoko",
-            footerText: "ShokoDenDen",
             posterImage: poster,
             backdropImage: backdrop,
             timestamp: timestamp);
@@ -52,7 +51,7 @@ public class TemplateRendererTests
         Assert.Equal(0x57F287, notification.Color);
         Assert.Equal("https://shoko.local/webui/episode/7", notification.Url);
         Assert.Equal("Living Room Shoko", notification.AuthorName);
-        Assert.Equal("ShokoDenDen", notification.FooterText);
+        Assert.Null(notification.FooterText);
         Assert.Same(poster, notification.PosterImage);
         Assert.Same(backdrop, notification.BackdropImage);
         Assert.Equal(timestamp, notification.Timestamp);

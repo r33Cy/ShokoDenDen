@@ -98,6 +98,10 @@ public class ShokoDenDenConfigurationTests : IDisposable
     [Fact]
     public void TargetProperties_HaveExpectedSecretMaskingAndEnumConverterAttributes()
     {
+        var idProp = typeof(NotificationTargetConfiguration).GetProperty(nameof(NotificationTargetConfiguration.Id));
+        Assert.NotNull(idProp);
+        Assert.NotNull(idProp.GetCustomAttribute<KeyAttribute>());
+
         var webhookProp = typeof(DiscordTargetSettings).GetProperty(nameof(DiscordTargetSettings.WebhookUrl));
         Assert.NotNull(webhookProp);
         var dataType = webhookProp.GetCustomAttribute<DataTypeAttribute>();

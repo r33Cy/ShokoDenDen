@@ -364,6 +364,10 @@
       gap: 0.75rem;
     }
 
+    .actions-bar-end {
+      justify-content: flex-end;
+    }
+
     .btn-group {
       display: flex;
       flex-wrap: wrap;
@@ -695,7 +699,10 @@
             <h2 class="card-title">Notification Targets</h2>
             <p class="field-desc">Route Shoko Server events and title language overrides to one or more destinations.</p>
           </div>
-          <button id="add-target-btn" type="button" class="btn-secondary">+ Add Target</button>
+          <div class="btn-group">
+            <button id="test-all-targets-btn" type="button" class="btn-secondary">Test All Targets</button>
+            <button id="add-target-btn" type="button" class="btn-secondary">+ Add Target</button>
+          </div>
         </div>
 
         <div id="targets-empty-state" class="target-empty hidden">
@@ -756,10 +763,7 @@
         </div>
       </section>
 
-      <footer class="actions-bar">
-        <div class="btn-group">
-          <button id="test-all-targets-btn" type="button" class="btn-secondary">Test All Targets</button>
-        </div>
+      <footer class="actions-bar actions-bar-end">
         <div class="btn-group">
           <button id="discard-btn" type="button" class="btn-secondary" disabled>Discard</button>
           <button id="save-btn" type="submit" class="btn-primary" disabled>Save</button>
@@ -2675,7 +2679,7 @@
         embed.append(createPreviewFields(template.Fields, tokens));
         if (showPoster) embed.append(createPreviewElement('div', 'embed-placeholder embed-poster', 'preview-poster', 'Poster'));
         if (showBackdrop) embed.append(createPreviewElement('div', 'embed-placeholder embed-backdrop', 'preview-backdrop', 'Backdrop'));
-        embed.append(createPreviewElement('div', 'embed-footer', 'preview-footer', 'ShokoDenDen'));
+        embed.append(createPreviewElement('div', 'embed-footer', 'preview-footer', 'Today at 12:00 PM'));
         els.embedPreview.replaceChildren(embed);
       }
 
