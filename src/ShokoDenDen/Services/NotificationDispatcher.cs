@@ -61,6 +61,28 @@ public sealed class NotificationDispatcher : IDisposable
     }
 
     /// <summary>
+    /// Returns <c>true</c> if <paramref name="target"/> has a non-blank id and passes validation for its registered provider
+    /// (or has an unregistered provider type so the dispatcher can still log the unknown-provider warning).
+    /// </summary>
+    /// <param name="target">Target configuration to check.</param>
+    /// <returns><c>true</c> when the target should be batched and enqueued; otherwise <c>false</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> is <c>null</c>.</exception>
+    internal bool IsTargetDeliverable(NotificationTargetConfiguration target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+
+        if (string.IsNullOrWhiteSpace(target.Id))
+            return false;
+
+        if (!_providers.TryGetValue((target.Type ?? string.Empty).Trim(), out var provider))
+            return true;
+
+        var errors = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        provider.Validate(target, string.Empty, errors);
+        return errors.Count == 0;
+    }
+
+    /// <summary>
     /// Enqueues a <paramref name="notification"/> onto the dedicated FIFO lane for <paramref name="target"/>.
     /// </summary>
     /// <param name="target">Destination target configuration.</param>

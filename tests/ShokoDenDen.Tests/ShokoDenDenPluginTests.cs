@@ -1,9 +1,6 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Shoko.Abstractions.Config;
-using Shoko.Abstractions.Config.Services;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.Plugin.Enums;
@@ -136,8 +133,6 @@ public class ShokoDenDenPluginTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        var configService = DispatchProxy.Create<IConfigurationService, StubConfigServiceProxy>();
-        services.AddSingleton(new ConfigurationProvider<ShokoDenDenConfiguration>(configService));
 
         ShokoDenDenPlugin.RegisterServices(services, null!);
 
@@ -164,19 +159,5 @@ public class ShokoDenDenPluginTests
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
             targetMethod?.ReturnType == typeof(string) ? Path.GetTempPath() : null;
-    }
-
-    private class StubConfigServiceProxy : DispatchProxy
-    {
-        private static readonly ConfigurationInfo DummyInfo =
-            (ConfigurationInfo)RuntimeHelpers.GetUninitializedObject(typeof(ConfigurationInfo));
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
-            targetMethod?.Name switch
-            {
-                nameof(IConfigurationService.GetConfigurationInfo) => DummyInfo,
-                nameof(IConfigurationService.Load) => new ShokoDenDenConfiguration(),
-                _ => null,
-            };
     }
 }

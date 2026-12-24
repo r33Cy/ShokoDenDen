@@ -636,8 +636,12 @@ public sealed class EventSubscriberService : IHostedService, IDisposable
         {
             foreach (var target in config.Targets)
             {
-                if (target is { Enabled: true, EnabledEvents: not null } && isEnabled(target.EnabledEvents))
+                if (target is { Enabled: true, EnabledEvents: not null } &&
+                    isEnabled(target.EnabledEvents) &&
+                    _dispatcher.IsTargetDeliverable(target))
+                {
                     matching.Add(target);
+                }
             }
         }
 

@@ -179,6 +179,32 @@ public class NotificationDispatcherTests
         Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Warning);
     }
 
+    [Fact]
+    public void IsTargetDeliverable_ChecksIdAndProviderValidation()
+    {
+        var provider = new DelegateProvider(
+            "Discord",
+            (_, _, _) => Task.FromResult(true),
+            validate: (target, _, errors) =>
+            {
+                if (string.IsNullOrWhiteSpace(target.Discord?.WebhookUrl))
+                    errors["Discord.WebhookUrl"] = ["Webhook URL is required."];
+            });
+
+        using var dispatcher = new NotificationDispatcher([provider], new CapturingLogger<NotificationDispatcher>());
+
+        Assert.False(dispatcher.IsTargetDeliverable(new NotificationTargetConfiguration { Id = " ", Type = "Discord", Enabled = true }));
+        Assert.False(dispatcher.IsTargetDeliverable(new NotificationTargetConfiguration { Id = "missing-url", Type = "Discord", Enabled = true }));
+        Assert.True(dispatcher.IsTargetDeliverable(new NotificationTargetConfiguration
+        {
+            Id = "valid",
+            Type = "Discord",
+            Enabled = true,
+            Discord = new DiscordTargetSettings { WebhookUrl = "https://discord.com/api/webhooks/1/token" },
+        }));
+        Assert.True(dispatcher.IsTargetDeliverable(new NotificationTargetConfiguration { Id = "unknown", Type = "Slack", Enabled = true }));
+    }
+
     private static NotificationTargetConfiguration Target(string id, string name, bool enabled = true) =>
         new() { Id = id, Name = name, Type = "Discord", Enabled = enabled };
 
@@ -187,12 +213,14 @@ public class NotificationDispatcherTests
 
     private sealed class DelegateProvider(
         string id,
-        Func<NotificationTargetConfiguration, RenderedNotification, CancellationToken, Task<bool>> send)
+        Func<NotificationTargetConfiguration, RenderedNotification, CancellationToken, Task<bool>> send,
+        Action<NotificationTargetConfiguration, string, IDictionary<string, IReadOnlyList<string>>>? validate = null)
         : INotificationProvider
     {
         public string Id => id;
         public string DisplayName => id;
-        public void Validate(NotificationTargetConfiguration target, string propertyPrefix, IDictionary<string, IReadOnlyList<string>> errors) { }
+        public void Validate(NotificationTargetConfiguration target, string propertyPrefix, IDictionary<string, IReadOnlyList<string>> errors) =>
+            validate?.Invoke(target, propertyPrefix, errors);
         public Task<bool> SendAsync(NotificationTargetConfiguration target, RenderedNotification notification, CancellationToken cancellationToken = default) =>
             send(target, notification, cancellationToken);
     }

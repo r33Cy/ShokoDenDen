@@ -585,7 +585,7 @@ public class EventSubscriberServiceTests : IDisposable
         {
             Targets = [new NotificationTargetConfiguration { Name = "Default Discord", Discord = new DiscordTargetSettings { WebhookUrl = null } }],
         };
-        var (_, releaseProxy, _, httpHandler, logger, _, service) =
+        var (_, releaseProxy, _, httpHandler, _, _, service) =
             CreateHarness(() => config);
         await service.StartAsync(CancellationToken.None);
 
@@ -602,9 +602,9 @@ public class EventSubscriberServiceTests : IDisposable
                 releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);
 
             Assert.Empty(httpHandler.DeliveredLabels);
-            Assert.DoesNotContain(logger.Entries, e =>
+            Assert.DoesNotContain(_lastDispatcherLogger!.Entries, e =>
                 e.Level == LogLevel.Warning &&
-                e.Message.Contains("Notification queue is full", StringComparison.Ordinal));
+                e.Message.Contains("Notification queue for target", StringComparison.Ordinal));
 
             config.Targets[0].Discord.WebhookUrl = ValidWebhookUrl;
             releaseProxy.Raise(nameof(IVideoReleaseService.ReleaseSaved), args);

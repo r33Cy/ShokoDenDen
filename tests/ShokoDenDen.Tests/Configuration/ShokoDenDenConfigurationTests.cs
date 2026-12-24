@@ -93,6 +93,12 @@ public class ShokoDenDenConfigurationTests : IDisposable
         Assert.NotNull(section);
         Assert.Equal(DisplaySectionType.FieldSet, section.SectionType);
         Assert.Equal("General", section.DefaultSectionName);
+
+        var schemaVersionProp = type.GetProperty(nameof(ShokoDenDenConfiguration.SchemaVersion));
+        Assert.NotNull(schemaVersionProp);
+        var schemaVisibility = schemaVersionProp.GetCustomAttribute<VisibilityAttribute>();
+        Assert.NotNull(schemaVisibility);
+        Assert.Equal(DisplayVisibility.Hidden, schemaVisibility.Visibility);
     }
 
     [Fact]
@@ -661,7 +667,6 @@ public class ShokoDenDenConfigurationTests : IDisposable
 
         var configService = DispatchProxy.Create<IConfigurationService, ConfigServiceProxy>();
         ((ConfigServiceProxy)(object)configService).GetConfig = () => config;
-        var provider = new ConfigurationProvider<ShokoDenDenConfiguration>(configService);
         var client = new DiscordWebhookClient(new HttpClient(handler), new CapturingLogger<DiscordWebhookClient>());
         var discordProvider = new DiscordNotificationProvider(client);
         var registeredProviders = providers?.ToArray() ?? [discordProvider];
